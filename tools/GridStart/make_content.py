@@ -77,12 +77,14 @@ SYSTEMS = {
                               "hold": ["START", "LIVE"], "hold_ms": 1000,
                               "brake_on": ["com.arcade/.activity.RacerGameHomeActivity"]}},
     },
-    "Sega Model 2": {"order": 2, "subtitle": "Keisho", "launcher": "keisho"},
+    # "cabinet": "" = no cabinet image in the panel (the logo shows instead), and
+    # make_content doesn't copy one.
+    "Sega Model 2": {"order": 2, "subtitle": "Keisho", "launcher": "keisho", "cabinet": ""},
     "Outrun": {"order": 3, "name": "Out Run", "subtitle": "FBNeo", "launcher": "retroarch",
                "vars": {"romdir": "${ra_roms}/arcade", "core": "fbneo"}},
     "Cruisin' USA": {"order": 4, "name": "Cruis'n", "subtitle": "MAME 2003-Plus", "launcher": "retroarch",
                      "vars": {"romdir": "${ra_roms}/arcade", "core": "mame2003_plus"}},
-    "Atari": {"order": 5, "subtitle": "FBNeo / MAME 2003-Plus", "launcher": "retroarch",
+    "Atari": {"order": 5, "subtitle": "FBNeo / MAME 2003-Plus", "launcher": "retroarch", "cabinet": "",
               "vars": {"romdir": "${ra_roms}/arcade", "core": "fbneo"}},
     "Naomi": {"order": 6, "subtitle": "Flycast", "launcher": "retroarch",
               "vars": {"romdir": "${ra_roms}/naomi", "core": "flycast"}},
@@ -206,6 +208,8 @@ def main():
             stem, ext = os.path.splitext(fn)
             if ext.lower() not in (".png", ".jpg", ".jpeg", ".webp"):
                 continue
+            if stem == "cabinet" and meta.get("cabinet") == "":
+                continue   # this system shows no cabinet
             copy_image(os.path.join(sdir, fn), os.path.join(odir, fn))
             if stem in ("logo", "background", "cabinet") or meta.get("direct"):
                 continue

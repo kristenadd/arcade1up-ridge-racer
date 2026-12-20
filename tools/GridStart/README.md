@@ -83,7 +83,8 @@ unless given `--force`.
   "launcher": "keisho",            // a template in launcher.json
   "vars": { "romdir": "..." },
   "launch": { ... },               // merged over the template
-  "direct": true                   // no game list: gas starts the system itself
+  "direct": true,                  // no game list: gas starts the system itself
+  "cabinet": ""                    // no cabinet image: the panel shows the logo
 }
 ```
 
