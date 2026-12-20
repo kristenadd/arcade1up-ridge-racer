@@ -1,0 +1,19 @@
+# Arcade1Up Ridge Racer cabinet: Grid Start and emulation setup
+
+Tools and notes for running more racing games on the Arcade1Up Ridge Racer
+cabinet (MediaTek MT8168, Android 10, 32-bit), driven by its own wheel, pedals
+and shifter.
+
+| Part | What it is |
+|---|---|
+| [`tools/GridStart`](tools/GridStart/README.md) | **Grid Start**, a configurable launcher used as the cabinet's home app. Systems, then games, then per-game settings, all described by JSON files next to the artwork. It launches RetroArch, Keisho (Sega Model 2) and the stock Ridge Racer launcher, and gets you back from it. **Start here: its README has the full install guide.** |
+| [`tools/WheelBridge`](tools/WheelBridge) | Reads the analog wheel and pedals from `/dev/umidokey3`, and the buttons from `/dev/umidokey`, and sends them to RetroArch's Network RetroPad as player 1. |
+| [`tools/WheelTest`](tools/WheelTest) | A small app that shows the raw input devices, for checking the controls. |
+| [`retroarch-config`](retroarch-config) | RetroArch 1.22.2 settings, controller profiles, remaps (PS1 neGcon, Crazy Taxi gears) and core options, as installed on the cabinet. |
+| [`CABINET_NOTES.md`](CABINET_NOTES.md) | What was learned about the hardware, the input devices, the stock software and each emulator. |
+
+Not included: the stock Arcade1Up software, RetroArch and its cores, ROMs, BIOS
+files and game artwork. Bring your own; the install guide says where each goes.
+
+The apps build with the Android SDK command-line tools and JDK 17, without
+Gradle (`tools/<app>/build.sh`).
