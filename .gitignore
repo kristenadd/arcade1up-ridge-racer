@@ -1,0 +1,16 @@
+# macOS
+.DS_Store
+
+# Third-party binaries: the stock Arcade1Up APKs, RetroArch and libretro cores
+APKs/
+downloads/
+*.apk
+*.idsig
+
+# Build output and local signing keys
+tools/*/build/
+*.keystore
+
+# Generated Grid Start content: it holds the game and system artwork
+# (logos, cabinets, backgrounds). Rebuild it with make_content.py from your own art.
+tools/GridStart/content/

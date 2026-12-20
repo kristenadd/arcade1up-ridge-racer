@@ -1,0 +1,379 @@
+# Arcade1Up Ridge Racer cabinet: APK teardown and plan for adding games
+
+These notes come from static analysis of `APKs/1.0.18/ridge.apk` and `APKs/1.0.18/ridgegame.apk`.
+Nothing here has been checked on the cabinet yet. Items marked **(verify)** need an ADB shell on the cabinet.
+
+---
+
+## 1. What each APK is
+
+### `ridge.apk`: the cabinet's launcher/OS shell
+| | |
+|---|---|
+| Package | `com.arcade`, version `V1.0.18` (code 202109221) |
+| Runs as | `android:sharedUserId="android.uid.system"`, so it is signed with the platform key and runs as **system**. It's built `debuggable=true`. |
+| Role | It is the **HOME app** (intent category `HOME`), so it's the first thing you see at boot. The entry activity is `com.arcade.activity.legal.LegalActivity`, which leads to `RacerGameHomeActivity`. |
+| Powerful permissions | `INSTALL_PACKAGES`, `REBOOT`, `MASTER_CLEAR`, `INTERACT_ACROSS_USERS`, `RECEIVE_BOOT_COMPLETED` |
+| Native lib | `libyzvs.so` (the generic "umido" emulator core shared across Arcade1Up Android cabinets) |
+
+It's a generic Arcade1Up/"umido" launcher that's been reused across cabinets, and it has a lot of leftover code:
+- **Leftover Simpsons Bowling assets**: `assets/ArcadeBowling/` (`simpbowl.zip`, `.chd`, nvram, cfg). The method `checkMAMERoms` copies these to `/mnt/sdcard/ArcadeBowling/` and launches an external MAME package, `umido.androidemu.mame/.EmulatorActivity`. That's the same platform family as the Simpsons cabinets.
+- Hooks for SNES/NES/MD/GBA emulator APKs (`umido.androidemu.snes`, `snes.apk`, `nes.apk`, `md.apk`, `/mnt/sdcard/arcade/rom/`, `/mnt/sdcard/arcade/snes/`). These look dead on this model.
+- An online account system: login, leaderboards, "Live" matchmaking sockets, and a coin/purchase API that is authenticated through `/dev/swdevice`.
+- **Self-update**: it downloads `/mnt/sdcard/arcade/update/update_aes.aes`, decrypts it to `update_uaes.apk` and installs it silently through `PackageSessionUtils.install`. It updates the Ridge Racer game APK the same way (`checkVersion` / `rrApkUrl`).
+- Factory test screens (`com.test.*`): key test, wheel/pedal calibration, SD card, USB-A, Wi-Fi, mic and color tests. From the home screen, holding certain P1/P2 button combos at boot opens them (raw mask `0x8020/0x20` opens the Wi-Fi test and `0x4020/0x20` opens the factory test).
+- It can open stock Android screens: `com.android.tv.settings` (Network, Language), `com.mediatek.engineermode.EngineerMode` and `com.echo.update.service.Setting` (system update). So the board is **MediaTek** running Android TV (leanback), Android 9 era.
+
+### `ridgegame.apk`: the five Namco games
+| | |
+|---|---|
+| Package | `com.arcade1up.RidgeRacer_en`, version `1.0.18` |
+| Engine | **Unity 2019.4.15f1**, IL2CPP, armeabi-v7a (32-bit ARM) |
+| Emulator | `libSys22Plugin.so` is a **custom Namco System 22 emulator** that exports `Sys22Plugin_SetRom`, `UpdateFrame`, `SetInputAnalog/Switch`, `GetForceFeedback` and similar. The CPU and sound run in native code, and Unity draws the polygons and sprites (`Sys22Polygon`, `Sys22Sprite`). Sound uses `libaudioplugin_Quattro.so` (`QuattroPlugin_*`). |
+| ROMs | They're bundled inside `assets/bin/Data/data.unity3d` (108 MB) and loaded from Unity resources (`Roms/<name>_prog`, `_point`, `_wave`, `_data`). They aren't loose MAME-style ROM sets, and there are checksum guards (`check_sum_rr`, `check_sum_rv`, `check_sum_ad`). |
+| Games | `RidgeRacer`, `RidgeRacer2`, `AceDriver`, `AceDriverVictoryLap`, `RaveRacer` (launcher IDs 111 to 115) |
+
+**How the launcher starts a game:** it calls `startActivity` on `com.arcade1up.RidgeRacer_en/com.unity3d.player.UnityPlayerActivity` with these extras:
+`game` (one of the five names above), `speed`, `difficulty` (both from the DIP settings screen), `user_id`, `user_token`. There's also an `attract` extra.
+The game sends broadcasts `com.arcade1up.ridgeracer_en.start` / `.stop` back to the launcher.
+
+**Takeaway:** the game APK is a sealed, single-purpose player. Its emulator only runs System 22 games and the ROMs are baked into the Unity bundle, so **it can't be reused to run other games**. New games need their own emulator or app.
+
+---
+
+## 2. How the controls work
+
+There are three separate hardware paths.
+
+### a) Buttons → normal Android key events ✅ (any app can see these)
+From the key-test screen (`RidgeEngTestKeyActivity.dispatchKeyEvent`):
+
+| Cabinet control | Android keycode |
+|---|---|
+| START | `KEYCODE_ENTER` (66) or `KEYCODE_BUTTON_START` (108) |
+| VIEW | `KEYCODE_BUTTON_C` (98) |
+| LIVE | `KEYCODE_BUTTON_L1` (102) |
+| Volume rocker | `KEYCODE_VOLUME_UP` (24) / `KEYCODE_VOLUME_DOWN` (25) |
+| Shifter, up | `KEYCODE_DPAD_UP` (19) |
+| Shifter, down | `KEYCODE_DPAD_DOWN` (20) (it's a spring-return 2-way lever: release = centre) |
+| Menu left/right | `KEYCODE_DPAD_LEFT/RIGHT` (21/22) (the menu uses these to scroll; most likely generated from the wheel) |
+| DIP/operator menu | `KEYCODE_MEDIA_PLAY_PAUSE` (85) or `BUTTON_C` while a racing tile is focused |
+
+The same buttons are also readable as a raw 4-byte bitmask from **`/dev/umidokey`** (P1 16-bit LE, P2 16-bit LE).
+
+### b) Wheel, gas and brake → raw device only ⚠️ (this is the hard part)
+The analog controls **don't seem to be exposed as an Android joystick**. Both the calibration screen and the Unity game open **`/dev/umidokey3`** with `FileInputStream` and read **3 bytes** in a loop (about every 16 ms):
+
+| Byte | Meaning | Range |
+|---|---|---|
+| 0 | **Brake** | 0–255 |
+| 1 | **Gas** | 0–255 |
+| 2 | **Wheel** | 0–255, centre ≈ 128 (calibration checks for <8 at full left and >248 at full right) |
+
+The Unity game reads the same file (`GameInputGamePad`, `/dev/umidokey3`), turns it into `steer`/`gas`/`brake` and feeds `Sys22Plugin_SetInputAnalog`.
+Because the Unity game is a normal (non-system) app and can still open this file, **`/dev/umidokey3` is probably world-readable (verify)**.
+
+Emulators like RetroArch and MAME4droid only read standard Android `MotionEvent` joystick axes, so **out of the box they'll see the buttons but not the wheel or pedals.**
+
+### c) Wheel MCU and force feedback → serial + a system service
+- The wheel controller MCU sits on serial **`/dev/ttyS2` at 115200 baud**. It uses hex commands with an `A6` prefix:
+  - `A602F211`, `A602F6EE`: read calibration/check
+  - `A60FF5…`: **write calibration to the MCU** (don't send this by accident)
+  - `A60100`: periodic keep-alive
+- Force feedback goes through a separate system app that isn't in these APKs, **`com.fjtech.ComAssistant`**, service `com.fjtech.ComAssistant.E3HWService`. The AIDL interface is `com.fjtech.ComAssistant.ISendCommand`:
+  - `int sendCommand(String hex)`, `registerListener(IOnNewCommandArrivedListener)`, `unregisterListener(...)`
+  - The rumble strength commands are `A602EF00` (off) up to `A602EF04` (strongest).
+  - Any app can bind it the same way the game does (`setAction("com.fjtech.ComAssistant.E3HWService")`, `setPackage("com.fjtech.ComAssistant")`) **(verify that it isn't permission-protected)**.
+
+---
+
+## 3. Plan for adding more racing games
+
+### Phase 0: Get in and back up (do this before changing anything)
+1. **Get ADB.** Try the rear **micro-USB** port with a data cable: `adb devices`. If it doesn't show up:
+   - The launcher's settings screen opens **Android TV Settings** and **MediaTek EngineerMode**. Either one may get you to *About → Build number ×7 → Developer options → USB debugging*.
+   - A USB keyboard in the USB-A port may help with navigation.
+   - Check how the Simpsons softmod gets its foothold. It's the same "umido" launcher family, so the same trick (for example an update file or an SD card file the launcher picks up) may well apply here.
+2. **Inventory and back up:**
+   ```
+   adb shell getprop ro.build.fingerprint
+   adb shell pm list packages -f
+   adb shell ls -l /dev/umidokey* /dev/ttyS2 /dev/uinput
+   adb shell getevent -lp            # is the wheel an input device after all?
+   adb shell dumpsys input
+   adb pull $(adb shell pm path com.fjtech.ComAssistant | cut -d: -f2)
+   ```
+   Pull every Arcade1Up/umido/fjtech APK. If root becomes possible, also dump the `boot`/`system` partitions.
+3. **Stop auto-updates** from overwriting your changes: keep the cabinet off Wi-Fi, or block the update host. The launcher installs updates silently as system.
+
+### Phase 1: Choose what to run
+The SoC is 32-bit ARM (armeabi-v7a), probably a modest MediaTek TV chip. Set expectations to match:
+
+| Tier | Examples | Emulator | Expected |
+|---|---|---|---|
+| 2D/sprite-scaler arcade racers | Out Run, Super Hang-On, Power Drift, Chase H.Q., Pole Position II, Final Lap, Rad Mobile, Continental Circus | MAME4droid / RetroArch (FBNeo, MAME 2003-Plus) | Runs well |
+| PS1 racers | Ridge Racer Type 4, Rage Racer, Gran Turismo 1/2, Wipeout, Need for Speed | RetroArch PCSX ReARMed / DuckStation (needs arm64? check) | Usually good on v7 with PCSX ReARMed |
+| N64 / Saturn / Dreamcast | Mario Kart 64, Daytona USA (Saturn), Crazy Taxi (DC) | Mupen64Plus-Next, Yabause, Flycast | Hit or miss; test first |
+| 3D arcade (Model 2, System 22 in MAME) | Daytona USA arcade, Sega Rally | MAME/Model 2 | Probably too slow on this hardware |
+
+Use ROMs/discs that you own.
+
+### Phase 2: Fix the controls (pick one)
+
+**Option A: hardware USB HID encoder (no root, the most reliable).** 
+Wire the existing wheel potentiometer and pedal pots in parallel (or through a Y-harness) to an **Arduino Pro Micro / Leonardo** running a USB-joystick sketch, or to a ready-made analog USB encoder. Plug it into the rear USB-A port. Android sees a standard gamepad with X/Y/Z axes, and every emulator works with it. This doesn't touch the original wiring, so Ridge Racer keeps working. Rumble won't work in the other games.
+
+**Option B: software bridge using a virtual gamepad (needs root, or a platform-signed app).**
+A small background service reads `/dev/umidokey3` (3 bytes) plus `/dev/umidokey`, then creates a virtual joystick through **`/dev/uinput`** (wheel → ABS_X, gas → ABS_RZ/ABS_GAS, brake → ABS_Z/ABS_BRAKE, buttons → BTN_*). Every app would see a normal gamepad. It can also bind `ComAssistant.ISendCommand` to forward rumble (`A602EF0x`). This only works if you can get write access to `/dev/uinput` (root, or a vendor build that leaves it open). **(verify `ls -l /dev/uinput`)**
+
+**Option C: patch an open-source emulator to read the raw device (no root).**
+Fork RetroArch's Android input driver (or MAME4droid) and add a reader for `/dev/umidokey3` that injects those values as analog axis 0/1/2. It's unprivileged and works if the device file is world-readable, but you have to maintain a fork, and it only fixes that one emulator.
+
+**Recommendation:** start with **B** if Phase 0 gets you root. If not, go with **A**. C is a fallback.
+
+### Phase 3: Launcher integration
+The racing home screen hard-codes the five games. Getting a sixth tile into `com.arcade` would mean re-signing a system app, so don't plan on that. Instead:
+1. Install a frontend (for example ES-DE, Daijishou or a simple custom launcher) that works well with a wheel and buttons.
+2. Either:
+   - **Keep the Arcade1Up launcher as HOME.** Then you need a way to jump out of it (for example a long-press handler, or the leftover `umido.androidemu.mame` hook: an app that uses that package name is launched by `checkMAMERoms`. That's hacky.)
+   - **Make the frontend HOME** (`adb shell cmd package set-home-activity <frontend>/<activity>`) and add a "Ridge Racer collection" entry that starts `com.arcade/.activity.legal.LegalActivity`. You can also launch individual games directly:
+     ```
+     adb shell am start -n com.arcade1up.RidgeRacer_en/com.unity3d.player.UnityPlayerActivity --es game RaveRacer --ei speed 0 --ei difficulty 0
+     ```
+     **(verify that the game accepts a launch without `user_id`/`user_token`)**
+3. Map the cabinet buttons in the frontend: START = Enter/Start, VIEW = C, LIVE = L1, shifter = D-pad up/down, wheel → left/right (needs Option A or B for analog).
+
+### Phase 4: Test and harden
+- Calibrate the wheel deadzone/sensitivity for each emulator.
+- Make sure exiting a game always returns to the frontend (map a hotkey such as START + VIEW).
+- Keep a restore path: the original APKs in this folder, plus `adb shell cmd package set-home-activity com.arcade/.activity.legal.LegalActivity`.
+
+---
+
+## 4. Findings from the cabinet
+
+**2026-12-19, micro-USB plugged into the Mac:**
+- The cabinet shows up as USB device **`P71`** from manufacturer `alps`, VID `0x0e8d` (MediaTek), PID `0x2008`. Its serial number is `0123456789ABCDEF`, which is the generic MTK default.
+- It exposes **only an MTP interface** (class ff/ff/00) and **no ADB interface**, and `adb devices` is empty. So the micro-USB port is the right one, but **USB debugging is off**.
+- MTP is active, so the shared storage (`/sdcard`) should be browsable from a computer with an MTP client.
+
+**2026-12-19, ADB enabled** (Settings via keyboard: Win+N → gear → Build number ×7 → USB debugging):
+- **Board:** MediaTek **MT8168B**, 4× Cortex-A53, but the userland is **32-bit only** (`armeabi-v7a`). RAM is about **1 GB**. Android **10** (SDK 29), `user` build, SELinux **Enforcing**, no `su`.
+- **The firmware is signed with the public AOSP *test-keys*.** The `com.arcade` launcher's cert SHA-1 is `27196e38…3dfa`, which is the well-known AOSP `platform` test key. So an app we build can be signed with the public AOSP platform key and run as `android.uid.system` (the same as the launcher), and Android would accept it as a legitimate platform app.
+- Installed versions: launcher `com.arcade` **V1.0.23** (newer than the 1.0.18 in this folder; it lives in `/data/app`). Game `com.arcade1up.RidgeRacer_en` 1.0.18 lives in `/system/app/ridgegame`. The force-feedback service `com.fjtech.ComAssistant` lives in `/product/priv-app/uartservice`. **Backups were pulled to `APKs/from-cabinet/`.**
+- The external MAME/umido emulator packages are **not** installed.
+- **Input devices** (`getevent -lp`):
+  - `robot` (`event1`): all the cabinet buttons, as gamepad keys (BTN_GAMEPAD/EAST/C/NORTH/WEST/Z/TL/TR2/START/THUMBR, plus ENTER, UP, DOWN, VOL±, BACK, media keys).
+  - `umidokey2` (`event3`): digital wheel left/right only (`KEY_LEFT/RIGHT`), used for menus.
+  - **There are no analog axes anywhere.** That confirms the wheel, gas and brake are only available through `/dev/umidokey3`.
+- **Who can read or write what:**
+
+  | Device | Unix perms | SELinux: allowed to read | ADB shell |
+  |---|---|---|---|
+  | `/dev/umidokey3` (wheel/pedals) | `0777` | `untrusted_app`, `platform_app`, `priv_app`, `system_app` | **denied** |
+  | `/dev/umidokey` (buttons) | `0777` | same as above | denied |
+  | `/dev/uinput` | `0660 system:net_bt_admin`, label `uhid_device` | shell, bluetooth (not apps) | **allowed** (shell is in group 3001) |
+  | `/dev/uhid` | `0660 uhid:uhid` | shell, bluetooth | **allowed** (shell is in group 3011) |
+  | `/dev/ttyS2` (wheel MCU) | `0777` | — | — |
+
+  What this means:
+  - **Any ordinary app can read the wheel and pedals.** No root is needed.
+  - **Only the ADB shell user can create a virtual gamepad** (through uinput/uhid). An app can't.
+
+**2026-12-19, live test with `tools/WheelTest` (an ordinary app, `untrusted_app_25`, no root):**
+
+`/dev/umidokey3` returns **4 bytes per read**, whatever count you ask for:
+
+| Byte | Control | At rest | Range seen | Direction |
+|---|---|---|---|---|
+| 0 | Brake | 255 | 0–255 | **Lower = pressed** (inverted) |
+| 1 | Gas | 255 | 111–255 (probably not floored in the test) | **Lower = pressed** (inverted) |
+| 2 | Wheel | 128 | 0 (full left) – 255 (full right) | Left = low |
+| 3 | ? | 0 | always 0 | Unknown (perhaps motor/shifter state; unused so far) |
+
+Android key events (input device in brackets):
+
+| Control | Keycode | Device | `/dev/umidokey` P1 bit |
+|---|---|---|---|
+| Wheel turned left / right | `DPAD_LEFT` / `DPAD_RIGHT` (21/22) | `umidokey2` | — |
+| Gas pressed | `BUTTON_A` (96) | `umidokey2` | — |
+| Brake pressed | `BUTTON_B` (97) | `umidokey2` | — |
+| START | `ENTER` (66) | `robot` | `0x0020` |
+| Shifter up | `DPAD_UP` (19) | `robot` | `0x0040` |
+| Shifter down | `DPAD_DOWN` (20) | `robot` | `0x4000` |
+| VIEW | `BUTTON_C` (98) | `robot` | `0x0080` |
+| LIVE | `BUTTON_L1` (102) | `robot` | `0x0200` |
+| Volume up / down | `VOLUME_UP/DOWN` (24/25) | `robot` | — |
+
+So **every control already reaches Android as a digital button**, gas and brake included (as A/B). The only thing missing is the *analog* values, and ordinary apps can read those from `/dev/umidokey3`.
+
+## 5. Wheel Bridge: analog wheel and pedals → RetroArch (`tools/WheelBridge`)
+
+**What it does:** a background app (a foreground service, so Android doesn't kill it, plus a status screen) reads `/dev/umidokey3` about every 4 ms. It sends the values to **RetroArch's Network RetroPad** as **player 1** at `127.0.0.1:55400`. It starts automatically at boot.
+
+**Mapping:**
+| Cabinet | RetroPad (player 1) |
+|---|---|
+| Wheel | **Left stick X** (centre 128 = 0, deadzone ±2 raw units) |
+| Gas | **Right stick Y, up** (negative) |
+| Brake | **Right stick Y, down** (positive) |
+
+How it behaves:
+- **Pedal range** is learned automatically. The lowest value seen counts as fully pressed, and it's saved. Floor each pedal once.
+- The buttons don't go through the bridge; RetroArch gets them as normal input from the `robot`/`umidokey2` devices.
+- **RetroArch only uses a network stick value when it's non-zero.** So with the wheel centred and the pedals released, RetroArch falls back to local input, and nothing conflicts.
+
+**Protocol, checked against RetroArch's own source** (`input/input_driver.h` / `input_driver.c` at commit `3b655c0`, 2026-12-19):
+- The message is `struct remote_message { int port; int device; int index; int id; uint16_t state; }`, which is **20 bytes** with padding. It's sent in host byte order (little-endian), and RetroArch byte-swaps if needed.
+- The UDP port is `network_remote_base_port` (default **55400**) + user index.
+- Analog messages: `device=5` (RETRO_DEVICE_ANALOG), `index` 0/1 = left/right stick, `id` 0/1 = X/Y. The value is stored as int16.
+- Android builds are compiled with `-DHAVE_NETWORKGAMEPAD`. The settings are `network_remote_enable`, `network_remote_enable_user_p1` and `network_remote_base_port`.
+
+**Verified on the cabinet:** the service runs as `untrusted_app_25` and reads the device. A test UDP receiver on 55400 got correctly formed 20-byte packets (`device=5 index=0 id=0` and `device=5 index=1 id=1`).
+
+**RetroArch setup (once it's installed):**
+1. Settings → Network → **Network Gamepad / Remote RetroPad** → On. Turn on **User 1 Remote Enable** and leave **Base port** at 55400. Keep **first sender only** at its default; our sender is always 127.0.0.1.
+2. Per core (Quick Menu → Controls), map the game's accelerator to **Right Analog Y−** and the brake to **Right Analog Y+**, if the core exposes analog pedals. For cores that only take buttons for gas and brake, use the cabinet's existing A (gas) and B (brake) buttons instead.
+
+**Rebuild and reinstall:**
+```
+tools/WheelBridge/build.sh
+adb install -r tools/WheelBridge/WheelBridge.apk
+```
+**Logs:** `adb logcat -s WheelBridge`. **Remove:** `adb uninstall com.kaddington.wheelbridge`.
+
+The test app `com.kaddington.wheeltest` is still installed. Remove it with `adb uninstall com.kaddington.wheeltest`.
+
+### Cabinet control layout (bridge v2: buttons as well as analog)
+
+The bridge also reads the raw button bitmask from `/dev/umidokey` and sends **every player-1 control** over the Network RetroPad. This avoids a problem with the local input: Android splits the cabinet's buttons across two devices (`robot` and `umidokey2`), which RetroArch would otherwise treat as two different players.
+
+| Cabinet | RetroPad (P1) | In RetroArch menus |
+|---|---|---|
+| LIVE | **Select** (insert coin in arcade cores) | — |
+| START | **Start** | — |
+| **LIVE + START** | Start+Select combo → **opens the RetroArch menu** (`input_menu_toggle_gamepad_combo = "4"`) | toggles the menu |
+| Gas, past 25% (hysteresis 25%/15%) | **A** | **OK** (`menu_swap_ok_cancel_buttons = "false"`) |
+| Brake, past 25% | **B** | **Back** |
+| VIEW | **Y** | — |
+| Shifter up / down | **D-pad Up / Down** | move up/down |
+| Wheel | **Left stick X** (analog) | — |
+| Gas / brake (analog) | **Right stick Y** (gas = up, brake = down) | — |
+
+How it works:
+- **Raw bits** (P1 word of `/dev/umidokey`): START `0x0020`, shifter up `0x0040`, VIEW `0x0080`, LIVE `0x0200`, shifter down `0x4000`.
+- **Button messages** are `device=1` (RETRO_DEVICE_JOYPAD) with `id` = RetroPad button id. They're sent when they change, plus every 200 ms.
+- **RetroArch source** (`input_driver.c`): remote buttons feed `input_pad_buttons_other_sources()`, which feeds the menu-combo check, so LIVE+START works for the menu. Remote analog only overrides local input when it's non-zero.
+- **Rate limit.** **RetroArch 1.22.2 reads only ONE network-RetroPad message per frame**: a single `recvfrom()` per poll (checked in the `v1.22.2` tag's `input_driver.c`). Development builds (master) drain up to 64. The first version of bridge v2 resent every button 5×/s, which overflowed RetroArch's socket and caused drops. The bridge now sends **at most one message per 20 ms**, and only values that changed. Buttons go first, then wheel and pedals alternate. When idle it refreshes one non-zero value every 500 ms. Measured idle traffic is 0 after the first 18 messages; `rx_queue` stays 0 with 0 drops. Worst case, wheel and pedals moving together each update at about 25 Hz. If a game runs well under 60 fps, RetroArch drains more slowly and the controls can lag. A future RetroArch release (or a nightly build) removes that limit.
+- **Fallback silenced:** `retroarch-config/autoconfig/{umidokey2,robot}.cfg` are profiles that bind nothing, so RetroArch stops showing "not configured, using fallback". They're in `/storage/emulated/0/RetroArch/autoconfig/` (top level and `android/`), and `joypad_autoconfig_dir` points there. Side effect: RetroArch's bundled profiles for other gamepads are no longer used. A USB pad plugged in later would need its own profile or manual binds.
+- **Touch overlay off:** `input_overlay_enable = "false"`.
+- **FBNeo racing inputs** (`src/burner/libretro/retro_input.cpp`): Accelerator → **R2**, Brake → **L2** (an analog trigger, falling back to the digital button), Gear Shift / Shift Up → **R**, Shift Down → **L**, Steering (`x-axis`) → **left stick X**. Network RetroPad analog only covers the two sticks, not the triggers, so the pedals reach FBNeo as digital R2/L2 (full press).
+- **Bridge v4, current layout (2026-12-19):**
+
+  | Cabinet | RetroPad (P1) | In games (FBNeo racers) | In RetroArch menus |
+  |---|---|---|---|
+  | Wheel | left stick X (analog) | steering | — |
+  | Wheel turned past 50% left / right (off below 35%) | D-pad Up / Down | (unused by the racers so far) | **move up / down** |
+  | Gas, past 25% | A + R2 | accelerate | OK |
+  | Brake, past 25% | B + L2 | brake | Back |
+  | Shifter up / down | R / L | Gear Shift (Out Run toggles on R) / Shift Down | page-scroll |
+  | VIEW | R | gear shift | — |
+  | LIVE | Select | coin | — |
+  | START | Start | start | — |
+  | LIVE + START | Start+Select | opens the RetroArch menu | closes the menu |
+
+  - Shifter-down (L) does nothing in Out Run, since its gear is a single toggle on R.
+  - This was unit-checked on the Mac with `buttonsFor()`/`wheelDirFor()`, including the hysteresis. **Confirmed on the cabinet: the wheel navigates menus, and the shifter changes gear in Out Run.**
+  - **History of the shifter mapping:**
+    - Up/Down (menu nav) worked in menus but gave no gears.
+    - Up+R / Down+L broke the menus, because menu L/R and L2/R2 are hardcoded to `MENU_ACTION_SCROLL_UP/DOWN` in 1.22.2 `menu/menu_driver.c`, with no setting to disable them. "Swap scroll buttons" only switches between page and letter scrolling.
+    - RetroArch per-game remaps can't fix this either: in 1.22.2, `input_state_device()` returns Network RetroPad buttons directly, and the remap mapper only reads the local joypad's state.
+  - **Long-term:** the user wants a frontend that doesn't use RetroArch. This bridge only feeds RetroArch's Network RetroPad, so a non-RetroArch frontend or standalone emulator will need a different route: either a virtual gamepad (uinput/uhid, which is allowed for the ADB shell user) or a USB HID joystick board.
+- The bridge polls RetroArch's `GET_STATUS` on UDP 55355 and would switch to separate layouts (menu: no R2/L2; game: shifter = R/L, VIEW = Y). But **the 1.22.2 Android build doesn't include the command interface**: its `Android.mk` lacks `-DHAVE_COMMAND`, so `network_cmd_enable` is neither read nor written. The bridge sees "no reply" and uses the combined layout above. `network_cmd_enable/port` are set in the config anyway, for a future RetroArch build.
+- **Audio:** the cabinet display runs at **63.65 Hz** (`dumpsys display`). With vsync on, video sync at 63.65 fights audio sync at 60, and dynamic rate control (±0.5%) can't cover a 6% gap. Out Run measured about 57 fps with choppy music. Fix: `video_vsync = "false"`, so audio sync paces the games (`audio_sync = "true"`, `audio_latency = "128"`). Expect possible slight tearing.
+- **Out Run (FBNeo) confirmed working, 2026-12-19:** gas, brake, steering, and VIEW as gear shift. With vsync off it runs at a steady 60 fps (max frame 17.8 ms). RetroArch's main thread uses about 64% of one core, and the CPU runs at 1.83 GHz (schedutil). There was still occasional audio skipping, so `audio_latency` went from 128 to **192** ms. If skipping persists, the next steps are 256 ms, or FBNeo's frameskip core option for that game. **Confirmed on the cabinet: audio is smooth at 192 ms.**
+- **Per-game tuning still to do:** whether each core wants accelerate on A or R2, gears on Up/Down or L/R, and whether it can use the right-stick analog pedals. Set it per core in *Quick Menu → Controls → Port 1 Controls* and save a **core remap file**.
+
+## 6. RetroArch install (2026-12-19)
+
+- **APK:** RetroArch **1.22.2 stable**, `RetroArch_ra32.apk` (the 32-bit build), package `com.retroarch.ra32`, from `buildbot.libretro.com/stable/1.22.2/android/`.
+  - SHA-256 `9e964f53…f803f`; signer `O=Libretro`.
+  - A copy is in `downloads/retroarch-1.22.2/`.
+- **First run:** Android shows a *Review permissions* screen (storage), which has to be approved at the cabinet.
+- **Config:** `/storage/emulated/0/Android/data/com.retroarch.ra32/files/retroarch.cfg`.
+  - Originals and edited copies are in `retroarch-config/`.
+  - **Stop RetroArch before pushing an edited config** (`adb shell am force-stop com.retroarch.ra32`), because RetroArch rewrites the file when it exits.
+- **Changed settings:**
+  - `network_remote_enable = "true"`
+  - `network_remote_enable_user_p1 = "true"` (base port is already 55400)
+  - `rgui_browser_directory = "/storage/1A00-2B45/RetroArch/roms"`
+- **Verified:** after a relaunch, RetroArch (uid 10091) holds UDP socket `0.0.0.0:55400`, and its receive queue stays at 0 while the bridge sends. So RetroArch is reading the bridge's packets.
+- Cores are installed from `http://buildbot.libretro.com/nightly/android/latest/armeabi-v7a/` (the default updater URL).
+
+**SD card:** 119 GB, FAT32 (`vfat`), mounted as portable storage at **`/storage/1A00-2B45`**.
+- It already holds the user's own files (`iso/`, `ps2/`, `tools/`, a webMAN installer). Leave those alone.
+- Games go in **`/storage/1A00-2B45/RetroArch/roms/`**.
+- FAT32 can't hold files over 4 GB, which is fine for PS1 and arcade games.
+- Android doesn't let apps write to a portable SD card outside their own folder, so RetroArch's saves, states and BIOS stay in internal storage at `/storage/emulated/0/RetroArch/{saves,states,system}`.
+- Internal storage has about 1.3 GB free.
+
+## 7. The racing ROM collection (`~/Downloads/MameRacing`)
+
+The collection is 77 arcade ROM zips plus `medium_artwork/` (box art PNGs, `story` text, `video` MP4/AVI previews).
+
+**Checked by CRC** against the official DATs: FBNeo (libretro `master`) and MAME 2003-Plus (`metadata/mame2003-plus.xml`; the copy in the repo is cut off at the end, so it was parsed leniently). The script is `scratchpad/checkroms.py`.
+
+**Copied to the cabinet:** the ROMs are in `/storage/1A00-2B45/RetroArch/roms/arcade/` (77 files, 367 MB). The 32-bit cores are in `/storage/emulated/0/Download/retroarch-cores/`. The cabinet has **no internet**, so the cores have to be installed from that folder in RetroArch: *Load Core → Install or Restore a Core*.
+
+**Which core loads which set, unmodified:**
+
+| Core | Games that load as-is |
+|---|---|
+| **FBNeo** (primary) | abcop, badlands, bigrun, blmbycar, buggyboy, buggyboyjr, chasehq, chqflag, cischeat, citycon, contcirc, crshrace, drifto94, driftout, enduror, f1lap, gprider, groundfx, gtmr2, gtmrusa, hangonjr, hotchase, hotrod, hydra, indyheat, nightstr, offroad, orunners, outrun, polepos, polepos2, rachero, radm, radr, rallybik, rallyx, roughrac, scross, shangon, slipstrm, smgp, spyhunt, spyhunt2, ssprint, superchs, topspeed, toutrun3, turbo, **vr** (Virtua Racing, Model 1), wecleman |
+| **MAME 2003-Plus** (for what FBNeo lacks) | crusnusa, crusnwld, harddriv, racedriv, offroadc, sprint1, sprint4, sprint8, hangon, madmotor, travrusa, roadblst, wrally, wrally2 (the last two are marked "preliminary") |
+| **Fixed** | **daytona** → FBNeo. Its 2 "missing" ROMs live in the `model1io.zip` BIOS. I copied that from `~/Projects/Ports/SegaModel123/Roms/` onto the SD card next to `daytona.zip`, and the pair checks OK against the FBNeo DAT. That folder also has about 80 more Model 1/2 sets that check OK for FBNeo. |
+| **Model 2 racers added** (FBNeo; each was checked complete on its own before copying) | srallyc (Sega Rally), stcc (Touring Car), indy500, manxtt, motoraid, overrev, sgt24h, waverunr, plus Daytona variants daytonase, daytonam, daytonagtx, daytonas, daytona93. **Deleted again on 2026-12-19** after Daytona measured at half speed; the originals are still in `~/Projects/Ports/SegaModel123/Roms/`. `daytona.zip` and `model1io.zip` were deleted from the SD card as well; Virtua Racing (`vr`) checks complete for FBNeo without `model1io.zip`. The SD card's `arcade/` folder now holds 76 files (the MameRacing sets minus `daytona`). |
+| **Neither, as-is** | finallap, suzuka8h (Namco System 2 shared ROMs `sys2c65c.bin`/`sys2mcpu.bin` missing) · pdrift (1 ROM missing) · overtop, ridhero (need the `neogeo.zip` BIOS) · excitebk (incomplete for MAME 2003-Plus, not in FBNeo) · coolridr, finalapr1, radikalb, sidebs, windheat, winrun (only current MAME has these, and most are heavy 3D boards) |
+
+**Daytona USA (FBNeo, Model 2), measured 2026-12-19:** it was launched from ADB with `am start -n com.retroarch.ra32/com.retroarch.browser.retroactivity.RetroActivityFuture --es ROM <zip> --es LIBRETRO /data/user/0/com.retroarch.ra32/cores/fbneo_libretro_android.so --es CONFIGFILE <cfg>`.
+- It runs at about **30 fps, roughly half speed.** The emulation thread pegs one core at 91% (1.83 GHz), and three helper threads sit at about 28% each.
+- **Why:** FBNeo's Model 2 driver (`src/burn/drv/sega/d_model2.cpp`) **interprets** every chip: the i960 main CPU, the MB86233/MB86235/SHARC geometry DSPs, and the 68000/Z80/SCSP sound. Its only speed-up is a helper thread (`thready.h`). FBNeo's dynarec framework (`src/cpu/drc`) has just a MIPS3 front end and only x64 and IR-interpreter back ends, so there's **no JIT on ARM**.
+- **Verdict:** Model 2 isn't playable on this 32-bit Cortex-A53 with FBNeo, and frameskip can't help because the CPU emulation is the bottleneck. Model 1 (Virtua Racing) is likely also too heavy, but that's untested.
+
+**Performance on the MT8168:** I haven't measured anything yet. Expect the 2D and sprite-scaler games (Sega OutRun/X/Y boards, Taito, Namco Pole Position) to be fine. The 3D titles need testing on the cabinet: vr (Model 1), the Cruis'n games, Hard/Race Drivin', and Off Road Challenge.
+
+## 8. Open questions to answer on the cabinet
+1. Does `getevent -lp` list a joystick device for the wheel? If it does, the controls problem mostly goes away.
+2. What are the permissions on `/dev/umidokey3` and `/dev/uinput`?
+3. Is `com.fjtech.ComAssistant` installed, and can a third-party app bind its service?
+4. Is the micro-USB port ADB? Is ADB enabled by default?
+5. SoC/RAM (`/proc/cpuinfo`, `getprop ro.product.cpu.abilist`): arm64-capable or 32-bit only?
+
+## 9. Grid Start: a launcher of our own (`tools/GridStart`, 2026-12-20)
+
+A launcher laid out and driven like the stock one (carousel along the bottom, a panel on the right where the leaderboard sits; wheel to choose, gas to select, brake to go back), with its own look. It lists systems first, then a system's games, then a game's settings if it has any. [tools/GridStart/README.md](tools/GridStart/README.md) has the controls, the content folder and the JSON formats.
+
+- **Package** `com.kaddington.gridstart`, targetSdk 25, so it can read `/dev/umidokey3` and `/dev/umidokey` itself (it doesn't need the Wheel Bridge). Not a HOME app yet.
+- **Content** is built from `~/Downloads/RacingGames/Launcher` by `make_content.py` into `tools/GridStart/content/GridStart` (21 MB: 8 systems, 49 games). Each system has a `system.json`; each game has a sidecar `<game>.json` with its title, vars, launch overrides and options.
+- **Launching:** templates in `launcher.json`. `keisho` sends `--es game <set> --es difficulty <option>` (Keisho's cabinet interface in `Keisho/android/arcade1up/Arcade1Up.md`); `retroarch` sends ROM/LIBRETRO/CONFIGFILE; the Ridge Racer system starts `com.arcade/.activity.legal.LegalActivity` directly. A game whose `requires` file is missing names it and doesn't launch.
+- **Checked on an emulator only** (Pixel 9 AVD at 1280×960, density 213): every screen draws, choices and settings are remembered, the Keisho intent comes out as above, the missing-ROM check works. **Not installed on the cabinet:** Keisho is still being tested there.
+- **Expected gaps on the cabinet:** Naomi, Dreamcast and PlayStation have no ROMs or cores yet (Flycast, PCSX ReARMed), so those games show "Missing". Power Drift's set is incomplete. Whether the Keisho `requires` check can see Keisho's own `Android/data` folder is untested, so Keisho games have no `requires`.
+
+
+## 10. ROMs, cores and tuning (2026-12-20)
+
+- **ROMs** come from `~/Downloads/RacingGames/RetroArchRoms` and sit on the SD card in `RetroArch/roms/{arcade,naomi,dreamcast,psx}`. The arcade folder was trimmed to the 13 sets in that folder; the rest are still in `~/Downloads/MameRacing.zip`. The new `pdrift.zip` passes both the FBNeo and MAME 2003-Plus DATs.
+- **BIOS** from `~/Downloads/RacingGames/Bios`: PS1 `scph*.bin` and `PSXONPSP660.bin` in `/storage/emulated/0/RetroArch/system/`, Flycast's set (`dc_boot.bin`, `naomi.zip` and the rest) in `system/dc/`.
+- **Cores added:** `flycast` and `pcsx_rearmed` (armeabi-v7a buildbot nightlies, in `downloads/cores-armeabi-v7a`), installed with Install or Restore a Core.
+- **Video pacing (`retroarch.cfg`):** `video_vsync = true`, `video_threaded = true`, `video_refresh_rate = 63.650005` (the panel's only mode), `audio_max_timing_skew = 0.07`. With vsync off, PS1 Ridge Racer showed 45–48 fps with 47 ms gaps; with this, a steady 63.6 fps. Games run about 6% fast. The old config is in the scratchpad as `retroarch.cfg.before-vsync`; check Out Run's audio, which is why vsync was turned off before.
+- **Flycast is CPU-bound:** Crazy Taxi (Naomi) runs 37–52 fps with the `Flycast-emu` thread at 100% of one core. `Flycast.opt` now has the DSP off, auto frame skip "some", no anisotropic filtering or mipmapping, per-strip alpha sorting. Underclocking the SH4 to 160 MHz didn't help and was reverted.
+- **Crazy Taxi remap** (`config/remaps/Flycast/crzytaxi.rmp`): the bridge's wheel-as-D-pad Up/Down was changing gear, so Up/Down are unmapped and shift up (R) = Up (Drive), shift down (L) = Down (Reverse).
+- **PS1 neGcon for every game** (`config/remaps/PCSX-ReARMed/PCSX-ReARMed.rmp`, `input_libretro_device_p1 = 773`): wheel = twist, gas = I and brake = II (analog right stick Y; the bridge's digital A/B/R2/L2 are unmapped so they can't force full throttle or brake), shift up and VIEW (R) = A, shift down (L) = B, D-pad Up/Down unmapped. `PCSX-ReARMed.opt`: `pcsx_rearmed_negcon_response = "cubic"` (linear and quadratic were too twitchy).
+
+## 11. Grid Start installed on the cabinet (2026-12-20)
+
+- Content in `/storage/emulated/0/GridStart` (moved from the SD card the same day; 9 systems, including the RetroArch menu tile and Race Drivin'); APK installed with `-g`, plus `appops` `GET_USAGE_STATS` and `SYSTEM_ALERT_WINDOW` for the return watcher. First launch shows Android's legacy permission review (Confirm).
+- **Back from the stock Ridge Racer launcher, confirmed working:** brake pressed fresh on `com.arcade/.activity.RacerGameHomeActivity`, or START + LIVE held 1 s anywhere in `com.arcade` or `com.arcade1up.RidgeRacer_en`. Configured by the `return` block in `systems/Ridge Racer/system.json` (see the Grid Start README). The stock settings screens (`setting/SettingsActivity`, `dipsetting/DipSettingActivity`) are separate activities, found with `dexdump -d` on `APKs/from-cabinet/com.arcade-V1.0.23.apk`, so brake still backs out of them. The account dialogs (login, verify code, confirm, bind app) are drawn on the home activity, so brake on those also returns.
+- Ridge Racer now launches with `clear_task`, so the stock launcher starts fresh instead of stacking home screens.
+- REA's Android decompiler needs `REA_JADX_MCP_JAR` (jadx-headless-mcp 0.7.1); without it, `dexdump` from the SDK build-tools gives the bytecode.
+- **Grid Start is HOME** (`cmd package set-home-activity com.kaddington.gridstart/.MainActivity`); the Home button brings it up. Restore the stock launcher with `cmd package set-home-activity com.arcade/.activity.legal.LegalActivity`. `com.arcade` has no boot receiver; `ComAssistant` (`StartupReceiver`) and the Wheel Bridge (`BootReceiver`) start at boot by themselves.

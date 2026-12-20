@@ -1,0 +1,205 @@
+#!/usr/bin/env python3
+"""Builds Grid Start's content folder from an art folder.
+
+    make_content.py <art folder> <out folder> [--force]
+
+The art folder has one folder per system, holding logo.png, background.png,
+cabinet.png (all optional) and one logo image per game. This copies the images
+(shrinking any over 1600 px, since the cabinet has about 1 GB of RAM) and
+writes launcher.json, each system.json and each game's sidecar <game>.json.
+Existing JSON files are kept unless --force is given, so hand edits survive.
+"""
+import json
+import os
+import shutil
+import subprocess
+import sys
+
+MAX_DIM = 1600
+
+LAUNCHERS = {
+    # RetroArch 1.22.2, 32-bit. ROM, LIBRETRO and CONFIGFILE are the extras its
+    # RetroActivityFuture reads. ${core} picks the core.
+    "retroarch": {
+        "package": "com.retroarch.ra32",
+        "activity": "com.retroarch.browser.retroactivity.RetroActivityFuture",
+        "extras": {
+            "ROM": "${rom}",
+            "LIBRETRO": "${ra_cores}/${core}_libretro_android.so",
+            "CONFIGFILE": "${ra_config}",
+        },
+        "flags": ["clear_task", "clear_top"],
+        "requires": ["${rom}"],
+        "vars": {"core": "fbneo", "ext": "zip", "rom": "${romdir}/${set}.${ext}"},
+    },
+    # Keisho, cabinet build: --es game <set> [--es difficulty <name>].
+    # It finds the archive in its own files/roms folder.
+    "keisho": {
+        "package": "io.github.keisho_emu.keisho",
+        "activity": ".KeishoActivity",
+        "extras": {"game": "${set}", "difficulty": "${difficulty}"},
+        "flags": ["clear_task"],
+    },
+    # Any installed app, by its launch intent: set ${package}.
+    "app": {"package": "${package}"},
+}
+
+GLOBAL_VARS = {
+    # ${sd} (the SD card), ${internal} (/storage/emulated/0) and ${root} (this
+    # folder) are filled in by the launcher.
+    "ra_roms": "${sd}/RetroArch/roms",
+    "ra_cores": "/data/user/0/com.retroarch.ra32/cores",
+    "ra_config": "${internal}/Android/data/com.retroarch.ra32/files/retroarch.cfg",
+}
+
+KEISHO_DIFF = ["easy", "normal", "hard", "hardest"]
+DIFF_LABEL = {"veryeasy": "Very Easy", "easy": "Easy", "normal": "Normal", "hard": "Hard", "hardest": "Hardest"}
+
+
+def difficulty(values, default="normal"):
+    return {
+        "id": "difficulty",
+        "label": "Difficulty",
+        "default": default,
+        "values": [{"label": DIFF_LABEL[v], "value": v} for v in values],
+    }
+
+
+SYSTEMS = {
+    "Ridge Racer": {
+        "order": 1, "subtitle": "Namco System 22", "direct": True,
+        # The cabinet's own launcher, at the activity it starts from as HOME.
+        # clear_task: start it fresh each time rather than stacking another home screen.
+        "launch": {"package": "com.arcade", "activity": "com.arcade.activity.legal.LegalActivity",
+                   "flags": ["clear_task"],
+                   # Grid Start's ReturnWatcher: how to get back from a launcher it can't change.
+                   "return": {"packages": ["com.arcade", "com.arcade1up.RidgeRacer_en"],
+                              "hold": ["START", "LIVE"], "hold_ms": 1000,
+                              "brake_on": ["com.arcade/.activity.RacerGameHomeActivity"]}},
+    },
+    "Sega Model 2": {"order": 2, "subtitle": "Keisho", "launcher": "keisho"},
+    "Outrun": {"order": 3, "name": "Out Run", "subtitle": "FBNeo", "launcher": "retroarch",
+               "vars": {"romdir": "${ra_roms}/arcade", "core": "fbneo"}},
+    "Cruisin' USA": {"order": 4, "name": "Cruis'n", "subtitle": "MAME 2003-Plus", "launcher": "retroarch",
+                     "vars": {"romdir": "${ra_roms}/arcade", "core": "mame2003_plus"}},
+    "Atari": {"order": 5, "subtitle": "FBNeo / MAME 2003-Plus", "launcher": "retroarch",
+              "vars": {"romdir": "${ra_roms}/arcade", "core": "fbneo"}},
+    "Naomi": {"order": 6, "subtitle": "Flycast", "launcher": "retroarch",
+              "vars": {"romdir": "${ra_roms}/naomi", "core": "flycast"}},
+    "Dreamcast": {"order": 7, "subtitle": "Flycast", "launcher": "retroarch",
+                  "vars": {"romdir": "${ra_roms}/dreamcast", "core": "flycast", "ext": "chd"}},
+    "Playstation": {"order": 8, "name": "PlayStation", "subtitle": "PCSX ReARMed", "launcher": "retroarch",
+                    "vars": {"romdir": "${ra_roms}/psx", "core": "pcsx_rearmed", "ext": "chd"}},
+    # RetroArch with no core or ROM opens its menu, using the cabinet's config.
+    "Retroarch": {
+        "order": 9, "name": "RetroArch", "subtitle": "Menu", "direct": True,
+        "launch": {"package": "com.retroarch.ra32",
+                   "activity": "com.retroarch.browser.retroactivity.RetroActivityFuture",
+                   "action": "android.intent.action.MAIN",
+                   "extras": {"CONFIGFILE": "${ra_config}"},
+                   "flags": ["clear_task", "clear_top"]},
+    },
+}
+
+# Arcade games, by image name. "set" when the ROM set differs from the image name.
+GAMES = {
+    "Sega Model 2": {
+        "daytona": {"title": "Daytona USA", "subtitle": "Sega · 1994", "order": 1, "options": [difficulty(KEISHO_DIFF)]},
+        "srally": {"title": "Sega Rally Championship", "subtitle": "Sega · 1995", "order": 2,
+                   "vars": {"set": "srallyc"}, "options": [difficulty(KEISHO_DIFF)]},
+        "indy500": {"title": "INDY 500", "subtitle": "Sega · 1995", "order": 3,
+                    "options": [difficulty(["veryeasy"] + KEISHO_DIFF)]},
+        "stcc": {"title": "Sega Touring Car Championship", "subtitle": "Sega · 1996", "order": 4,
+                 "options": [difficulty(KEISHO_DIFF)]},
+        "vr": {"title": "Virtua Racing", "subtitle": "Sega · 1992 · Model 1", "order": 5, "options": [difficulty(KEISHO_DIFF)]},
+    },
+    "Outrun": {
+        "outrun": {"title": "Out Run", "subtitle": "Sega · 1986", "order": 1},
+        "toutrun3": {"title": "Turbo Out Run", "subtitle": "Sega · 1989", "order": 2},
+        "pdrift": {"title": "Power Drift", "subtitle": "Sega · 1988 · ROM set incomplete", "order": 3},
+        "radm": {"title": "Rad Mobile", "subtitle": "Sega · 1990", "order": 4},
+        "radr": {"title": "Rad Rally", "subtitle": "Sega · 1991", "order": 5},
+        "orunners": {"title": "OutRunners", "subtitle": "Sega · 1992", "order": 6},
+    },
+    "Cruisin' USA": {
+        "crusnusa": {"title": "Cruis'n USA", "subtitle": "Midway · 1994", "order": 1},
+        "crusnwld": {"title": "Cruis'n World", "subtitle": "Midway · 1996", "order": 2},
+    },
+    "Atari": {
+        "polepos": {"title": "Pole Position", "subtitle": "Namco / Atari · 1982", "order": 1},
+        "polrpos2": {"title": "Pole Position II", "subtitle": "Namco / Atari · 1983", "order": 2, "vars": {"set": "polepos2"}},
+        "roadblst": {"title": "RoadBlasters", "subtitle": "Atari · 1987", "order": 3, "vars": {"core": "mame2003_plus"}},
+        "harddriv": {"title": "Hard Drivin'", "subtitle": "Atari · 1989", "order": 4, "vars": {"core": "mame2003_plus"}},
+        "racedriv": {"title": "Race Drivin'", "subtitle": "Atari · 1990", "order": 5, "vars": {"core": "mame2003_plus"}},
+    },
+    "Naomi": {
+        "crzytaxi": {"title": "Crazy Taxi", "subtitle": "Sega · 1999"},
+    },
+}
+
+REGIONS = ("(USA)", "(Japan)", "(Europe)")
+
+
+def console_game(stem):
+    """'Gran Turismo 2 (USA) (Arcade Mode)' → title 'Gran Turismo 2 (Arcade Mode)', subtitle 'USA'."""
+    title, sub = stem, ""
+    for r in REGIONS:
+        if r in title:
+            title = title.replace(r, "").replace("  ", " ").strip()
+            sub = r.strip("()")
+    # The ROM file is named like the image: <romdir>/<image name>.<ext>
+    return {"title": title, "subtitle": sub, "vars": {"set": stem}}
+
+
+def copy_image(src, dst):
+    shutil.copy2(src, dst)
+    out = subprocess.run(["sips", "-g", "pixelWidth", "-g", "pixelHeight", dst], capture_output=True, text=True).stdout
+    dims = [int(l.split()[-1]) for l in out.splitlines() if "pixel" in l]
+    if dims and max(dims) > MAX_DIM:
+        subprocess.run(["sips", "-Z", str(MAX_DIM), dst], capture_output=True)
+
+
+def write_json(path, data, force):
+    if os.path.exists(path) and not force:
+        return False
+    with open(path, "w") as f:
+        json.dump(data, f, indent=2, ensure_ascii=False)
+        f.write("\n")
+    return True
+
+
+def main():
+    args = [a for a in sys.argv[1:] if not a.startswith("--")]
+    force = "--force" in sys.argv
+    if len(args) != 2:
+        sys.exit(__doc__)
+    src, out = args
+    os.makedirs(os.path.join(out, "systems"), exist_ok=True)
+    write_json(os.path.join(out, "launcher.json"),
+               {"title": "GRID START", "vars": GLOBAL_VARS, "launchers": LAUNCHERS}, force)
+    for sysname in sorted(os.listdir(src)):
+        sdir = os.path.join(src, sysname)
+        if not os.path.isdir(sdir) or sysname.startswith("."):
+            continue
+        odir = os.path.join(out, "systems", sysname)
+        os.makedirs(odir, exist_ok=True)
+        meta = dict(SYSTEMS.get(sysname, {"launcher": "retroarch"}))
+        write_json(os.path.join(odir, "system.json"), meta, force)
+        known = GAMES.get(sysname, {})
+        n = 0
+        for fn in sorted(os.listdir(sdir)):
+            stem, ext = os.path.splitext(fn)
+            if ext.lower() not in (".png", ".jpg", ".jpeg", ".webp"):
+                continue
+            copy_image(os.path.join(sdir, fn), os.path.join(odir, fn))
+            if stem in ("logo", "background", "cabinet") or meta.get("direct"):
+                continue
+            game = dict(known.get(stem) or console_game(stem))
+            game.setdefault("logo", fn)
+            write_json(os.path.join(odir, stem + ".json"), game, force)
+            n += 1
+        print(f"{sysname}: {n} games" + (" (starts directly)" if meta.get("direct") else ""))
+
+
+if __name__ == "__main__":
+    main()

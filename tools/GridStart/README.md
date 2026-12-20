@@ -1,0 +1,461 @@
+# Grid Start
+
+A launcher for the Arcade1Up Ridge Racer cabinet. It follows the stock launcher's
+layout and controls (a carousel along the bottom, a panel on the right where the
+leaderboard sits, and wheel, gas and brake to drive it), with its own look. All
+artwork comes from the content folder.
+
+**Status:** installed on the cabinet and set as its home app (2026-12-20).
+[Installing on a cabinet](#installing-on-a-cabinet) walks through the whole
+setup, from a stock cabinet to booting into Grid Start.
+
+## Controls
+
+| Screen | Wheel | Gas | Brake | START | Shifter / VIEW |
+|---|---|---|---|---|---|
+| Systems | choose | open the system (or start it, for a system that starts directly) | — | same as gas | — |
+| Games | choose | start the game, or open its settings if it has any | back to systems | start with the last settings | — |
+| Settings | change the value | start | back to games | start | move between rows |
+
+- The wheel steps once as it passes about a fifth of its turn, then repeats,
+  faster the further it's turned.
+- Settings open with **START RACE** selected, so gas, gas starts on the last
+  settings.
+- When it comes back from a game, every control has to be let go once before
+  anything counts, so a pedal still held from the game does nothing.
+- Choices are remembered: the last system and game, and each game's settings.
+
+### Sounds
+
+| Sound | Plays when |
+|---|---|
+| `move` | the wheel moves the selection, a setting changes, or the shifter changes row (a short tick; fast wheel repeats are kept at least 45 ms apart) |
+| `select` | gas opens a system or a game's settings |
+| `back` | brake goes back |
+| `start` | a game starts (the launch waits 350 ms so it can be heard) |
+| `error` | a ROM is missing or the app isn't installed |
+
+They're synthesized when the launcher starts. To replace one, put
+`sounds/<name>.wav` (or `.ogg`) in the content folder. `launcher.json` sets
+`"sound_volume"` (0 to 1, default 0.8) and `"sounds": false` turns them off.
+
+Grid Start reads the wheel, pedals and buttons straight from `/dev/umidokey3`
+and `/dev/umidokey`, like Keisho and the stock launcher do. Off the cabinet it
+uses keys instead: arrows to choose, Space or Z for gas, Esc or X for brake,
+Enter for START, Up/Down for the shifter, V for VIEW. F5 reloads the content
+folder.
+
+## Content folder
+
+Grid Start looks for `launcher.json` in, in order: the `root` intent extra,
+`/storage/emulated/0/GridStart`, `<SD card>/GridStart`, then its own
+`Android/data/com.kaddington.gridstart/files`. It rereads the folder each time
+a game exits.
+
+```
+GridStart/
+  launcher.json                 global vars and launcher templates
+  systems/
+    Sega Model 2/
+      system.json               this system: name, order, launcher, vars
+      logo.png                  the system's logo
+      background.png            shown behind everything
+      cabinet.png               shown in the panel (otherwise the logo is)
+      daytona.png               a game's logo …
+      daytona.json              … and its sidecar
+```
+
+Every image in a system's folder other than logo, background and cabinet is a
+game. A sidecar is optional, and so is everything in it.
+
+`make_content.py <art folder> <out folder>` builds this folder from a folder of
+images like `~/Downloads/RacingGames/Launcher`: it copies the images, shrinks
+any over 1600 px, and writes the JSON files. It keeps existing JSON files
+unless given `--force`.
+
+### system.json
+
+```json
+{
+  "name": "Sega Model 2",          // default: the folder name
+  "subtitle": "Keisho",            // under the name
+  "order": 2,                      // systems sort by order, then name
+  "launcher": "keisho",            // a template in launcher.json
+  "vars": { "romdir": "..." },
+  "launch": { ... },               // merged over the template
+  "direct": true                   // no game list: gas starts the system itself
+}
+```
+
+### A game's sidecar (`<game>.json`)
+
+```json
+{
+  "title": "Sega Rally Championship",
+  "subtitle": "Sega · 1995",
+  "order": 2,
+  "logo": "srally.png",            // default: <game>.png
+  "hidden": false,
+  "launcher": "keisho",            // default: the system's
+  "vars": { "set": "srallyc" },    // default set: the file name
+  "launch": { ... },               // merged over the system's
+  "options": [
+    {
+      "id": "difficulty",          // the chosen value becomes ${difficulty}
+      "label": "Difficulty",
+      "default": "normal",
+      "values": [
+        { "label": "Easy", "value": "easy" },
+        { "label": "Hard", "value": "hard", "vars": { "core": "other" } }
+      ]
+    }
+  ]
+}
+```
+
+An option's value fills `${<option id>}`, and the value's own `vars` fill in
+more. That covers any change an option makes to the launch: an extra, a core,
+a ROM, a config file.
+
+### Launch specs
+
+`launcher.json`'s `launchers` hold the templates. The template, then the system's
+`launch`, then the game's are merged (objects merge key by key, anything else
+replaces), then every `${var}` is filled in.
+
+```json
+{
+  "package": "com.retroarch.ra32",
+  "activity": "com.retroarch.browser.retroactivity.RetroActivityFuture",
+  "action": "android.intent.action.VIEW",   // optional
+  "data": "file://${rom}",                  // optional
+  "categories": [],                         // optional
+  "extras": { "ROM": "${rom}", "LIBRETRO": "${ra_cores}/${core}_libretro_android.so" },
+  "flags": ["clear_task", "clear_top"],
+  "requires": ["${rom}"],
+  "vars": { "core": "fbneo" }               // defaults, under the system's and game's
+}
+```
+
+- Without `activity`, the package's own launch intent is used.
+- An `activity` starting with `.` is relative to the package.
+- An extra that comes out as an empty string is left out, so Keisho starts with
+  no difficulty when a game has no difficulty option.
+- JSON numbers and booleans in `extras` become int and boolean extras.
+- `flags`: `clear_task`, `clear_top`, `single_top`, `no_history`,
+  `exclude_from_recents`, `no_animation`, `reset_task`.
+- `requires`: files that must exist. If one doesn't, Grid Start names it and
+  doesn't launch.
+- Each launch is logged under the tag `GridStart` as the equivalent `am start`
+  command.
+
+Variables, lowest priority first:
+
+| Source | Variables |
+|---|---|
+| Built in | `${internal}` (`/storage/emulated/0`), `${sd}` (the SD card, else internal), `${root}` (the content folder) |
+| `launcher.json` `vars` | `ra_roms`, `ra_cores`, `ra_config` |
+| The template's `vars` | for example `core`, `ext`, `rom` |
+| Built in, per system | `${system}` (folder name), `${system_dir}` |
+| `system.json` `vars` | for example `romdir`, `core` |
+| Built in, per game | `${game}` and `${set}` (the file name), `${title}` |
+| The sidecar's `vars` | for example `set` |
+| The chosen options | `${<option id>}` and each value's `vars` |
+
+### The templates
+
+| Template | Starts | Uses |
+|---|---|---|
+| `retroarch` | RetroArch 1.22.2 (32-bit) | `${core}`, `${rom}` = `${romdir}/${set}.${ext}` |
+| `keisho` | Keisho's cabinet build: `--es game ${set} --es difficulty ${difficulty}` | Keisho finds the archive in its own `files/roms` |
+| `app` | any app's launch intent | `${package}` |
+
+The **Ridge Racer** system is `direct`: gas starts the cabinet's own launcher
+(`com.arcade/.activity.legal.LegalActivity`, the activity it starts from as
+HOME), with `clear_task` so each launch starts it fresh.
+
+### Getting back from an app Grid Start can't change (`return`)
+
+A launch spec can carry a `return` block. After launching it, Grid Start runs a
+small service (`ReturnWatcher`) that watches the controls and the app in front,
+and brings Grid Start back. It stops when Grid Start is in front again.
+
+```json
+"return": {
+  "packages": ["com.arcade", "com.arcade1up.RidgeRacer_en"],
+  "hold": ["START", "LIVE"], "hold_ms": 1000,
+  "brake_on": ["com.arcade/.activity.RacerGameHomeActivity"]
+}
+```
+
+- `packages`: the apps it watches. Outside them it does nothing.
+- `hold`: buttons held together for `hold_ms` anywhere in those apps
+  (`START`, `LIVE`, `VIEW`, `SHIFT_UP`, `SHIFT_DOWN`).
+- `brake_on`: screens (activities) where pressing brake returns. The press has
+  to start on that screen, so a brake still held from a race or from backing
+  out of a settings screen doesn't count.
+
+On Ridge Racer, brake on the stock home screen or START + LIVE held for a second
+returns. The stock settings screens are separate activities, so brake still
+backs out of them; only the account pop-ups (login, verification code, log
+out) sit on the home screen itself, so brake there also returns.
+
+It needs two permissions Android only grants over ADB:
+
+```bash
+adb shell appops set com.kaddington.gridstart GET_USAGE_STATS allow
+adb shell appops set com.kaddington.gridstart SYSTEM_ALERT_WINDOW allow
+```
+
+Usage access tells it which app is in front; "display over other apps" lets it
+open Grid Start from the background on Android 10. It logs each screen change
+under the tag `GridStart`.
+
+## Installing on a cabinet
+
+These steps take a stock Arcade1Up Ridge Racer cabinet to one that boots into
+Grid Start, with RetroArch (arcade, Naomi, Dreamcast, PlayStation), Keisho
+(Sega Model 2) and the stock Ridge Racer launcher behind it. Commands run on the
+Mac from the repository root (`~/Projects/Arcade1Up/RidgeRacer`) unless they say
+otherwise.
+
+### What you need
+
+- **On the Mac:**
+  - The Android SDK in `~/Library/Android/sdk`, with platform-tools (`adb`),
+    build-tools 36.0.0 and the android-34 platform.
+  - JDK 17 (`/usr/libexec/java_home -v 17` must find it).
+  - Python 3.
+  - A micro-USB cable to the cabinet's board.
+- **For the cabinet:**
+  - A USB keyboard and a mouse, for the few screens the wheel can't drive.
+  - A microSD card. This guide uses a 119 GB FAT32 card mounted as portable
+    storage at `/storage/1A00-2B45`.
+  - Your own ROMs, BIOS files and artwork.
+
+A shell function saves typing, and makes sure every command goes to the cabinet
+even if an emulator is also connected:
+
+```bash
+cab() { ~/Library/Android/sdk/platform-tools/adb -s 0123456789ABCDEF "$@"; }
+```
+
+(`0123456789ABCDEF` is the serial this cabinet reports. Check yours with
+`adb devices`. In zsh, a variable like `ADB="adb -s …"` doesn't work, so use a
+function.)
+
+### 1. Turn on USB debugging
+
+1. Plug in the keyboard. Press **Windows + N** to open the notification shade,
+   then click the gear to open Android's Settings.
+2. **About (tablet or phone) → Build number**: click it seven times to unlock Developer
+   options.
+3. **System → Developer options → USB debugging**: on.
+4. Connect the micro-USB cable. Accept the "Allow USB debugging" prompt on the
+   cabinet, then check from the Mac:
+
+   ```bash
+   adb devices        # 0123456789ABCDEF  device
+   ```
+
+### 2. Install the Wheel Bridge
+
+RetroArch can't read the wheel and pedals, because they're only on
+`/dev/umidokey3`. The Wheel Bridge reads them and sends them, with the buttons,
+to RetroArch's Network RetroPad as player 1.
+
+```bash
+tools/WheelBridge/build.sh
+cab install -r tools/WheelBridge/WheelBridge.apk
+cab shell am start -n com.kaddington.wheelbridge/.MainActivity
+```
+
+- Open it once by hand like this. After that it starts by itself at every boot.
+- On its status screen, press **each pedal all the way down once**. It learns
+  each pedal's range from the deepest press it sees, and remembers it.
+
+Its mapping is in `CABINET_NOTES.md` §5:
+- wheel = left stick X, gas and brake = right stick Y;
+- LIVE = Select, START = Start, LIVE + START = RetroArch menu;
+- shifter = R/L;
+- the wheel past half-lock = D-pad Up/Down, for RetroArch's menus.
+
+### 3. Install RetroArch and its settings
+
+RetroArch 1.22.2, 32-bit build. The cabinet's Android only runs 32-bit apps.
+
+```bash
+cab install -r downloads/retroarch-1.22.2/RetroArch_ra32.apk
+cab shell monkey -p com.retroarch.ra32 1
+```
+
+1. On the first start, Android shows a permission review: click **Confirm**.
+2. Let RetroArch reach its menu, then close it.
+3. Copy the cabinet's settings, controller profiles, remaps and core options
+   from `retroarch-config/cabinet-2026-12-20/`. Stop RetroArch first, because
+   it rewrites `retroarch.cfg` when it exits:
+
+```bash
+R=retroarch-config/cabinet-2026-12-20
+cab shell am force-stop com.retroarch.ra32
+cab push $R/retroarch.cfg /storage/emulated/0/Android/data/com.retroarch.ra32/files/retroarch.cfg
+cab shell mkdir -p /storage/emulated/0/RetroArch
+cab push $R/autoconfig /storage/emulated/0/RetroArch/
+cab push $R/config /storage/emulated/0/RetroArch/
+```
+
+What that sets up:
+
+| File | Does |
+|---|---|
+| `retroarch.cfg` | Network RetroPad on for player 1 (port 55400), LIVE + START opens the menu, touch overlay off, vsync and threaded video on at the panel's 63.65 Hz, audio latency 192 ms, ROM browser at `/storage/1A00-2B45/RetroArch/roms`, BIOS in `/storage/emulated/0/RetroArch/system` |
+| `autoconfig/` (`robot.cfg`, `umidokey2.cfg`) | profiles for the cabinet's own input devices that bind nothing, so they don't double up with the bridge |
+| `config/remaps/PCSX-ReARMed/PCSX-ReARMed.rmp` | every PS1 game uses a **neGcon**: wheel = twist, gas = I, brake = II, shift up/VIEW = A, shift down = B |
+| `config/PCSX-ReARMed/PCSX-ReARMed.opt` | neGcon steering on the cubic curve (gentle near the centre) |
+| `config/remaps/Flycast/crzytaxi.rmp` | Crazy Taxi: shift up = Drive, shift down = Reverse (the wheel no longer changes gear) |
+| `config/Flycast/Flycast.opt` | Flycast's faster settings (sound DSP off, frame skip, no filtering) |
+| `config/FinalBurn Neo/FinalBurn Neo.opt` | FBNeo's core options |
+
+If your SD card has a different ID, change `rgui_browser_directory` in
+`retroarch.cfg` before pushing it. Grid Start finds the card itself.
+
+### 4. Install the cores
+
+The cores are in `downloads/cores-armeabi-v7a/`. They're the libretro
+buildbot's nightly 32-bit builds, from
+`http://buildbot.libretro.com/nightly/android/latest/armeabi-v7a/<core>_libretro_android.so.zip`.
+RetroArch keeps cores in its private folder, so it has to install them itself:
+
+```bash
+cab shell mkdir -p /storage/emulated/0/Download/retroarch-cores
+cab push downloads/cores-armeabi-v7a/. /storage/emulated/0/Download/retroarch-cores/
+```
+
+Then in RetroArch, go to **Main Menu → Load Core → Install or Restore a Core**,
+open `Download/retroarch-cores`, and install each core in turn:
+
+| Core | Used for |
+|---|---|
+| `fbneo` | Out Run, Turbo Out Run, OutRunners, Power Drift, Rad Mobile, Rad Rally, Pole Position I and II |
+| `mame2003_plus` | Cruis'n USA, Cruis'n World, Hard Drivin', Race Drivin', RoadBlasters |
+| `flycast` | Naomi (Crazy Taxi) and Dreamcast |
+| `pcsx_rearmed` | PlayStation |
+
+### 5. Copy BIOS files and ROMs
+
+BIOS files go in internal storage. Android doesn't let RetroArch write outside
+its own folder on a portable SD card, so its system folder stays internal:
+
+```bash
+B=~/Downloads/RacingGames/Bios
+cab shell mkdir -p /storage/emulated/0/RetroArch/system/dc
+cab push $B/*.bin /storage/emulated/0/RetroArch/system/        # PS1: scph1001.bin, scph5500–5502.bin, …
+cab push $B/dc/. /storage/emulated/0/RetroArch/system/dc/      # Flycast: dc_boot.bin, naomi.zip, …
+```
+
+ROMs go on the SD card, one folder per system. The names must match what Grid
+Start expects (see "Content folder" above):
+
+```bash
+L=~/Downloads/RacingGames/RetroArchRoms
+S=/storage/1A00-2B45/RetroArch/roms
+cab shell mkdir -p $S/arcade $S/naomi $S/dreamcast $S/psx
+cab push $L/Arcade/. $S/arcade/
+cab push $L/Naomi/. $S/naomi/
+cab push $L/Dreamcast/. $S/dreamcast/
+cab push $L/PS1/. $S/psx/
+```
+
+| Folder | Holds | Named |
+|---|---|---|
+| `arcade/` | MAME/FBNeo sets | by set: `outrun.zip`, `crusnusa.zip`, … |
+| `naomi/` | Naomi sets | `crzytaxi.zip` |
+| `dreamcast/` | discs | like the game's image: `Crazy Taxi (USA).chd` |
+| `psx/` | discs | like the game's image: `Ridge Racer (USA).chd` |
+
+### 6. Keisho (Sega Model 2), optional
+
+Keisho is built in its own repository. Its install steps, and where its ROMs go,
+are in `Keisho/android/arcade1up/Arcade1Up.md`. Grid Start starts it with
+`--es game <set> --es difficulty <choice>`.
+
+### 7. Build Grid Start and its content
+
+```bash
+tools/GridStart/build.sh
+python3 tools/GridStart/make_content.py ~/Downloads/RacingGames/Launcher tools/GridStart/content/GridStart
+```
+
+- `build.sh` builds `tools/GridStart/GridStart.apk` with the SDK tools alone,
+  with no Gradle.
+- `make_content.py` copies the art and writes the JSON files. It keeps any JSON
+  you've edited by hand unless you pass `--force`.
+- To add a game, drop its logo into the system's folder of the art folder and
+  run `make_content.py` again.
+
+### 8. Install Grid Start
+
+```bash
+cab push tools/GridStart/content/GridStart/. /storage/emulated/0/GridStart/
+cab install -r -g tools/GridStart/GridStart.apk
+cab shell appops set com.kaddington.gridstart GET_USAGE_STATS allow
+cab shell appops set com.kaddington.gridstart SYSTEM_ALERT_WINDOW allow
+cab shell am start -n com.kaddington.gridstart/.MainActivity
+```
+
+- **Content folder:** it goes in internal storage, so Grid Start finds it at
+  boot without waiting for the SD card.
+- **Storage permission:** `-g` grants it, but because Grid Start targets an old
+  Android version, the first start still shows a permission review. Click
+  **Confirm**. The wheel doesn't drive Android's own screens.
+- **The two `appops` lines** are for the watcher that brings Grid Start back from
+  the stock Ridge Racer launcher (see "Getting back…" above). Usage access shows
+  which app is in front, and "display over other apps" lets Grid Start open
+  itself from the background.
+
+### 9. Make it the home app
+
+```bash
+cab shell cmd package set-home-activity com.kaddington.gridstart/.MainActivity
+cab reboot
+```
+
+After the reboot the cabinet should come up in Grid Start, and the Home button
+should bring it back too. Nothing on the cabinet needs the stock launcher at
+boot: the hardware service (`com.fjtech.ComAssistant`) and the Wheel Bridge
+each start themselves.
+
+### 10. Check it
+
+| Try | Expect |
+|---|---|
+| Wheel, gas and brake in Grid Start | the carousel moves, systems open, brake goes back, with sounds |
+| Ridge Racer tile | the stock launcher starts; brake on its home screen, or holding START + LIVE for a second, comes back |
+| Out Run | steering, pedals and VIEW gear shift work, and LIVE + START opens RetroArch's menu |
+| A PlayStation game | neGcon steering and analog pedals, shifter on A/B |
+| RetroArch tile | RetroArch's menu, driven by the wheel and pedals |
+
+Known limits:
+- **Naomi and Dreamcast:** Flycast is held back by the CPU on this chip. Crazy
+  Taxi runs at about 37–52 fps.
+- **Game speed:** with vsync on, games run about 6% fast, because the panel's
+  only refresh rate is 63.65 Hz.
+
+### Updating
+
+| Changed | Run |
+|---|---|
+| Grid Start's code | `tools/GridStart/build.sh` then `cab install -r -g tools/GridStart/GridStart.apk` |
+| Art or JSON | `make_content.py` again, then the `cab push … /storage/emulated/0/GridStart/` line; Grid Start rereads the folder whenever a game exits (or press F5 on a keyboard) |
+| RetroArch settings | stop RetroArch with `cab shell am force-stop com.retroarch.ra32` before pushing anything into its folders |
+
+### Undoing it
+
+```bash
+cab shell cmd package set-home-activity com.arcade/.activity.legal.LegalActivity   # stock launcher back as home
+cab uninstall com.kaddington.gridstart
+cab shell rm -r /storage/emulated/0/GridStart
+```
+
+The stock launcher (`com.arcade`) and the Ridge Racer game are never modified.
+Copies of the original APKs are in `APKs/` all the same.
