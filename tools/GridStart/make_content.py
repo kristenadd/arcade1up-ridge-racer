@@ -116,7 +116,7 @@ GAMES = {
     "Outrun": {
         "outrun": {"title": "Out Run", "subtitle": "Sega · 1986", "order": 1},
         "toutrun3": {"title": "Turbo Out Run", "subtitle": "Sega · 1989", "order": 2},
-        "pdrift": {"title": "Power Drift", "subtitle": "Sega · 1988 · ROM set incomplete", "order": 3},
+        "pdrift": {"title": "Power Drift", "subtitle": "Sega · 1988", "order": 3},
         "radm": {"title": "Rad Mobile", "subtitle": "Sega · 1990", "order": 4},
         "radr": {"title": "Rad Rally", "subtitle": "Sega · 1991", "order": 5},
         "orunners": {"title": "OutRunners", "subtitle": "Sega · 1992", "order": 6},
