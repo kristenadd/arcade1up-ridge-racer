@@ -408,7 +408,7 @@ The MAME 2003-Plus sets of Rad Mobile and Rad Rally (complete for that core, not
 
 **Fix:** the Wheel Bridge takes a per-game layout (`BridgeService.Layout`). It's sent as a `com.kaddington.wheelbridge.LAYOUT` intent with extra `layout` (JSON), and an intent without the extra resets it. Grid Start sends a launch spec's `controls` block before starting the game and resets the bridge when it comes back to the front. The format is in the Grid Start README. LIVE + START toggles a "menu open" flag that switches back to the default layout, so the wheel still drives RetroArch's menu.
 
-- **Power Drift on MAME 2003-Plus:** gas and brake didn't work. The core's default "RetroPad" layout binds Pedal 1 to button 6 (= R) and Pedal 2 to button 5 (= L), on/off only. It assigns no analog axis by default. The Gear Shift is `IPT_BUTTON1 | IPF_TOGGLE` (= B). Its layout: gas R, brake L, shifter and VIEW B.
+- **Power Drift on MAME 2003-Plus (confirmed on the cabinet: gas, brake, steering and shifter all work):** gas and brake didn't work before this. The core's default "RetroPad" layout binds Pedal 1 to button 6 (= R) and Pedal 2 to button 5 (= L), on/off only. It assigns no analog axis by default. The Gear Shift is `IPT_BUTTON1 | IPF_TOGGLE` (= B). Its layout: gas R, brake L, shifter and VIEW B.
 - **PS1:** gas and brake send no digital buttons, so I/II follow the right stick. Otherwise the bridge's A/R2 and B/L2 would have forced full throttle and made the brake accelerate (neGcon I also reads B). Shift up and VIEW send A, shift down sends X (neGcon B), and the wheel isn't a D-pad.
 - **Crazy Taxi:** shift up = Up (Drive), shift down = Down (Reverse), no wheel D-pad.
 - The Flycast remap was removed; the PCSX-ReARMed remap now only sets the device type.
