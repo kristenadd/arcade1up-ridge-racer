@@ -84,14 +84,16 @@ unless given `--force`.
   "vars": { "romdir": "..." },
   "launch": { ... },               // merged over the template
   "direct": true,                  // no game list: gas starts the system itself
-  "cabinet": ""                    // no cabinet image: the panel shows the logo
+  "cabinet": "",                   // no cabinet image: the panel shows the logo
+  "cabinet_in_games": true         // keep the cabinet inside the system too
 }
 ```
 
 The right-hand panel shows the system's cabinet image only on the system
 selector. Inside a system (its game list and a game's settings) it shows the
 system's logo, name and number of games, as it does for a system with no
-cabinet.
+cabinet. A system with `"cabinet_in_games": true` keeps its cabinet in the
+panel inside the system as well. Out Run is set up this way.
 
 ### A game's sidecar (`<game>.json`)
 

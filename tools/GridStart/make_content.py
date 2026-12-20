@@ -80,7 +80,7 @@ SYSTEMS = {
     # "cabinet": "" = no cabinet image in the panel (the logo shows instead), and
     # make_content doesn't copy one.
     "Sega Model 2": {"order": 2, "subtitle": "Keisho", "launcher": "keisho", "cabinet": ""},
-    "Outrun": {"order": 3, "name": "Out Run", "subtitle": "FBNeo", "launcher": "retroarch",
+    "Outrun": {"order": 3, "name": "Out Run", "subtitle": "FBNeo", "launcher": "retroarch", "cabinet_in_games": True,
                "vars": {"romdir": "${ra_roms}/arcade", "core": "fbneo"}},
     "Cruisin' USA": {"order": 4, "name": "Cruis'n", "subtitle": "MAME 2003-Plus", "launcher": "retroarch",
                      "vars": {"romdir": "${ra_roms}/arcade", "core": "mame2003_plus"}},

@@ -65,6 +65,8 @@ final class Config {
         JSONObject launch = new JSONObject();
         /** Launches straight away instead of opening a game list (e.g. the Ridge Racer launcher). */
         boolean direct;
+        /** Keep the cabinet in the panel inside the system too ("cabinet_in_games"), not just on the selector. */
+        boolean cabinetInGames;
         final List<Game> games = new ArrayList<>();
     }
 
@@ -125,6 +127,7 @@ final class Config {
         if (j.optJSONObject("vars") != null) s.vars = j.optJSONObject("vars");
         if (j.optJSONObject("launch") != null) s.launch = j.optJSONObject("launch");
         s.direct = j.optBoolean("direct", false);
+        s.cabinetInGames = j.optBoolean("cabinet_in_games", false);
         if (s.direct) return s;
 
         // Every image that isn't a system image is a game; every .json beside it describes it.
