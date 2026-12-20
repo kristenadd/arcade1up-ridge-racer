@@ -60,7 +60,7 @@ GridStart/
       system.json               this system: name, order, launcher, vars
       logo.png                  the system's logo
       background.png            shown behind everything
-      cabinet.png               shown in the panel (otherwise the logo is)
+      cabinet.png               shown in the panel on the system selector (otherwise the logo is)
       daytona.png               a game's logo …
       daytona.json              … and its sidecar
 ```
@@ -87,6 +87,11 @@ unless given `--force`.
   "cabinet": ""                    // no cabinet image: the panel shows the logo
 }
 ```
+
+The right-hand panel shows the system's cabinet image only on the system
+selector. Inside a system (its game list and a game's settings) it shows the
+system's logo, name and number of games, as it does for a system with no
+cabinet.
 
 ### A game's sidecar (`<game>.json`)
 

@@ -244,14 +244,16 @@ final class LauncherView extends View {
     private void drawPanel(Canvas c, Config.GameSystem sys, Config.Game g) {
         RectF box = new RectF(820, 110, 1240, 640);
         panelFrame(c, box);
-        File cab = sys.cabinet;
-        Bitmap b = images.get(cab, 720);
+        // The cabinet only on the system selector; inside a system, the system's logo
+        // and how many games it holds.
+        File cab = model.mode() == MainActivity.MODE_SYSTEMS ? sys.cabinet : null;
+        Bitmap b = cab != null ? images.get(cab, 720) : null;
         RectF inner = new RectF(box.left + 24, box.top + 24, box.right - 24, box.bottom - 24);
         if (b != null) {
             fit(b, inner, r);
             c.drawBitmap(b, null, r, p);
         } else {
-            // No cabinet art: the system's logo, smaller, and what's inside.
+            // Inside a system, or no cabinet art: the system's logo, smaller, and what's inside.
             Bitmap l = images.get(sys.logo, 600);
             if (l != null) {
                 fit(l, new RectF(inner.left + 20, inner.top + 40, inner.right - 20, inner.top + 240), r);
