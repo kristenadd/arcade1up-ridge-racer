@@ -377,3 +377,25 @@ A launcher laid out and driven like the stock one (carousel along the bottom, a 
 - Ridge Racer now launches with `clear_task`, so the stock launcher starts fresh instead of stacking home screens.
 - REA's Android decompiler needs `REA_JADX_MCP_JAR` (jadx-headless-mcp 0.7.1); without it, `dexdump` from the SDK build-tools gives the bytecode.
 - **Grid Start is HOME** (`cmd package set-home-activity com.kaddington.gridstart/.MainActivity`); the Home button brings it up. Restore the stock launcher with `cmd package set-home-activity com.arcade/.activity.legal.LegalActivity`. `com.arcade` has no boot receiver; `ComAssistant` (`StartupReceiver`) and the Wheel Bridge (`BootReceiver`) start at boot by themselves.
+
+## 12. Out Run system performance (2026-12-20)
+
+Measured on the cabinet in each game's attract demo, with vsync on at 63.65 Hz, threaded video, and run-ahead, rewind, shaders and frame delay off. A game at full speed shows a steady 63.6 fps. Method: SurfaceFlinger `--latency` on RetroArch's layer over 4 × 5 s, plus `top -H`; checked with RetroArch's own counter (`fps_show`).
+
+| Game | Board | FBNeo | MAME 2003-Plus | Used |
+|---|---|---|---|---|
+| Out Run | Sega OutRun | 63.6, main thread ~72% | — | FBNeo |
+| Turbo Out Run | Sega OutRun | 63.6, ~79% | — | FBNeo |
+| Power Drift | Y Board | 46–55, 100% | 57–61, 96% | **MAME 2003-Plus** |
+| OutRunners | System 32 | 40–41, 97% | 35–38 | FBNeo |
+| Rad Rally | System 32 | 37–56, 97% | 31–53 (`roms/mame2003/radr.zip`) | FBNeo |
+| Rad Mobile | System 32 | 36–47, 97% | ~30 (`roms/mame2003/radm.zip`) | FBNeo |
+
+Without frame skip, only the two OutRun-board games reach full speed. The other four are limited by one A53 core emulating the main CPUs (the System 32's NEC V60, the Y Board's three 68000s), with drawing about half the work. Tried without effect:
+- FBNeo at 44.1 kHz, interpolation off, 16-bit colour;
+- MAME 2003-Plus at 22 kHz;
+- Power Drift with vsync off, which recovers the 6% from the 63.65 Hz panel: RetroArch's counter still showed ~56 fps while racing.
+
+FBNeo `fbneo-frameskip-type = "Auto"` brings all four to 60–63.6 by not drawing some frames, but frame skip isn't wanted. All test option files were removed.
+
+The MAME 2003-Plus sets of Rad Mobile and Rad Rally (complete for that core, not for FBNeo) are in `/storage/1A00-2B45/RetroArch/roms/mame2003/`.
