@@ -88,8 +88,14 @@ SYSTEMS = {
               "vars": {"romdir": "${ra_roms}/naomi", "core": "flycast"}},
     "Dreamcast": {"order": 7, "subtitle": "Flycast", "launcher": "retroarch",
                   "vars": {"romdir": "${ra_roms}/dreamcast", "core": "flycast", "ext": "chd"}},
+    # Every PS1 game uses a neGcon (set by the PCSX-ReARMed remap's device type): twist and
+    # I/II come from the analog sticks, so the bridge sends no digital gas or brake, the
+    # shifter is neGcon A (shift up) and B (RetroPad X), and the wheel isn't a D-pad.
     "Playstation": {"order": 8, "name": "PlayStation", "subtitle": "PCSX ReARMed", "launcher": "retroarch",
-                    "vars": {"romdir": "${ra_roms}/psx", "core": "pcsx_rearmed", "ext": "chd"}},
+                    "vars": {"romdir": "${ra_roms}/psx", "core": "pcsx_rearmed", "ext": "chd"},
+                    "launch": {"controls": {"name": "PS1 neGcon", "gas": [], "brake": [],
+                                            "shift_up": ["A"], "shift_down": ["X"], "view": ["A"],
+                                            "wheel_dpad": False}}},
     # RetroArch with no core or ROM opens its menu, using the cabinet's config.
     "Retroarch": {
         "order": 9, "name": "RetroArch", "subtitle": "Menu", "direct": True,
@@ -116,7 +122,12 @@ GAMES = {
     "Outrun": {
         "outrun": {"title": "Out Run", "subtitle": "Sega · 1986", "order": 1},
         "toutrun3": {"title": "Turbo Out Run", "subtitle": "Sega · 1989", "order": 2},
-        "pdrift": {"title": "Power Drift", "subtitle": "Sega · 1988", "order": 3, "vars": {"core": "mame2003_plus"}},
+        # MAME 2003-Plus reads Power Drift's pedals as R (Pedal 1) and L (Pedal 2), on/off,
+        # and its gear as a toggle on B; the Wheel Bridge sends them there for this game.
+        "pdrift": {"title": "Power Drift", "subtitle": "Sega · 1988", "order": 3, "vars": {"core": "mame2003_plus"},
+                   "launch": {"controls": {"name": "Power Drift (MAME)", "gas": ["R"], "brake": ["L"],
+                                           "shift_up": ["B"], "shift_down": ["B"], "view": ["B"],
+                                           "wheel_dpad": False}}},
         "radm": {"title": "Rad Mobile", "subtitle": "Sega · 1990", "order": 4},
         "radr": {"title": "Rad Rally", "subtitle": "Sega · 1991", "order": 5},
         "orunners": {"title": "OutRunners", "subtitle": "Sega · 1992", "order": 6},
@@ -133,7 +144,11 @@ GAMES = {
         "racedriv": {"title": "Race Drivin'", "subtitle": "Atari · 1990", "order": 5, "vars": {"core": "mame2003_plus"}},
     },
     "Naomi": {
-        "crzytaxi": {"title": "Crazy Taxi", "subtitle": "Sega · 1999"},
+        # Flycast reads Crazy Taxi's Drive/Reverse gears from D-pad Up/Down: the shifter
+        # sends those, and the wheel no longer does.
+        "crzytaxi": {"title": "Crazy Taxi", "subtitle": "Sega · 1999",
+                     "launch": {"controls": {"name": "Crazy Taxi", "shift_up": ["UP"], "shift_down": ["DOWN"],
+                                             "view": [], "wheel_dpad": False}}},
     },
 }
 

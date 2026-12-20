@@ -21,7 +21,8 @@
                 <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
             </intent-filter>
         </activity>
-        <service android:name=".BridgeService" android:exported="false" />
+        <!-- Exported so Grid Start can send a game's control layout (ACTION_LAYOUT). -->
+        <service android:name=".BridgeService" android:exported="true" />
         <receiver android:name=".BootReceiver" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />

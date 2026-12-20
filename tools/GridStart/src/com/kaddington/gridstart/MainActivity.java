@@ -78,6 +78,7 @@ public class MainActivity extends Activity implements LauncherView.Model, Cabine
         input.start();
         input.requireRelease();
         ReturnWatcher.stop(this);   // back in front: nothing left to watch
+        BridgeLayout.send(this, null);   // and the bridge back to its default layout
         // Back from a game: pick up any edits to the content folder.
         if (config != null && launchedAt != 0) { launchedAt = 0; reload(); }
     }
@@ -330,6 +331,9 @@ public class MainActivity extends Activity implements LauncherView.Model, Cabine
             Intent i = Launch.build(this, r.spec);
             Log.i(TAG, "launch " + (g != null ? s.id + "/" + g.id : s.id) + ": " + Launch.describe(i));
             saveState();
+            // The game's control layout (or the default) is in place before it starts.
+            BridgeLayout.send(this, r.spec.optJSONObject("controls"));
+            if (r.spec.has("controls")) Log.i(TAG, "controls: " + r.spec.optJSONObject("controls"));
             launchedAt = System.currentTimeMillis();
             sounds.play("start");
             final Intent go = i;

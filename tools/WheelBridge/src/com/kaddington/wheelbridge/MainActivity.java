@@ -64,7 +64,9 @@ public class MainActivity extends Activity {
                     + (BridgeService.lastError != null ? "   ERROR: " + BridgeService.lastError : "")
                     + "     (Esc/Back closes this screen; the bridge keeps running)", 40, y, s);
             y += 40;
-            c.drawText("RetroArch: " + BridgeService.status + "   ->  layout: " + (BridgeService.raState == BridgeService.ST_GAME ? "GAME (gas=R2+A, brake=L2+B, shifter=R/L)" : BridgeService.raState == BridgeService.ST_MENU ? "MENU" : "COMBINED (gas=R2+A, brake=L2+B, wheel=menu Up/Down, shifter=R/L gears)"), 40, y, s);
+            BridgeService.Layout g = BridgeService.gameLayout;
+            c.drawText("Layout: " + (g == null ? "default (gas=A+R2, brake=B+L2, wheel=menu Up/Down, shifter=R/L)"
+                    : BridgeService.describe(g) + (BridgeService.menuOpen ? "   [RetroArch menu open: default]" : "")), 40, y, s);
             y += 70;
             axis(c, "Left stick X  <-  wheel", BridgeService.outWheel, y, Color.rgb(80, 160, 255));
             y += 120;

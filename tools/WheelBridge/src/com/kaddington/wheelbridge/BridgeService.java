@@ -11,6 +11,9 @@ import android.os.Build;
 import android.os.IBinder;
 import android.util.Log;
 
+import org.json.JSONArray;
+import org.json.JSONObject;
+
 import java.io.FileInputStream;
 import java.net.DatagramPacket;
 import java.net.DatagramSocket;
@@ -71,8 +74,12 @@ public class BridgeService extends Service {
 
     @Override public IBinder onBind(Intent i) { return null; }
 
+    /** Grid Start sends this with the game's layout (extra "layout", JSON), or without it to reset. */
+    static final String ACTION_LAYOUT = "com.kaddington.wheelbridge.LAYOUT";
+
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
         startForeground(1, buildNotification());
+        if (intent != null && ACTION_LAYOUT.equals(intent.getAction())) setLayout(intent.getStringExtra("layout"));
         SharedPreferences p = getSharedPreferences("bridge", MODE_PRIVATE);
         port = p.getInt("port", 55400);
         gasFloor = p.getInt("gasFloor", 255);
@@ -152,6 +159,112 @@ public class BridgeService extends Service {
 
     /** Wheel-as-D-pad for menus: on past 50% of full lock, off below 35% (hysteresis). */
     static final int WHEEL_MENU_ON = 16384, WHEEL_MENU_OFF = 11468;
+
+    // ------------------------------------------------------------------ per-game layouts
+
+    /**
+     * A game's control layout: which RetroPad buttons each cabinet control sends while
+     * that game runs. RetroArch 1.22.2 applies no remaps to Network RetroPad buttons
+     * (input_driver.c, "Don't process binds if input is coming from Remote RetroPad"),
+     * so a game whose core wants the pedals or gears elsewhere is set up here instead.
+     * Grid Start sends the layout when it launches the game and clears it on return.
+     *
+     * JSON, every key optional (missing = the default layout's value):
+     *   { "name": "PS1 neGcon",
+     *     "gas": ["R2"], "brake": ["L2"], "shift_up": ["A"], "shift_down": ["X"], "view": ["A"],
+     *     "wheel_dpad": false,      wheel past half-lock = D-pad Up/Down
+     *     "pedal_stick": true }     pedals also on right stick Y (gas up, brake down)
+     * Buttons: B Y SELECT START UP DOWN LEFT RIGHT A X L R L2 R2 L3 R3.
+     * LIVE (Select) and START are fixed, so LIVE + START always opens RetroArch's menu;
+     * while the menu is open (toggled by that combo) the default layout applies.
+     */
+    static final class Layout {
+        String name = "default";
+        int gas = 1 << RP_A | 1 << RP_R2, brake = 1 << RP_B | 1 << RP_L2;
+        int shiftUp = 1 << RP_R, shiftDown = 1 << RP_L, view = 1 << RP_R;
+        boolean wheelDpad = true, pedalStick = true;
+    }
+
+    static final Layout DEFAULT_LAYOUT = new Layout();
+    static volatile Layout gameLayout;       // null = no game layout set
+    static volatile boolean menuOpen;        // flipped by LIVE + START while a game layout is set
+
+    static final String[] RP_NAMES = {"B", "Y", "SELECT", "START", "UP", "DOWN", "LEFT", "RIGHT",
+            "A", "X", "L", "R", "L2", "R2", "L3", "R3"};
+
+    static Layout parseLayout(JSONObject j) {
+        Layout l = new Layout();
+        l.name = j.optString("name", "game");
+        l.gas = mask(j, "gas", l.gas);
+        l.brake = mask(j, "brake", l.brake);
+        l.shiftUp = mask(j, "shift_up", l.shiftUp);
+        l.shiftDown = mask(j, "shift_down", l.shiftDown);
+        l.view = mask(j, "view", l.view);
+        l.wheelDpad = j.optBoolean("wheel_dpad", l.wheelDpad);
+        l.pedalStick = j.optBoolean("pedal_stick", l.pedalStick);
+        return l;
+    }
+
+    private static int mask(JSONObject j, String key, int def) {
+        JSONArray a = j.optJSONArray(key);
+        if (a == null) return def;
+        int m = 0;
+        for (int i = 0; i < a.length(); i++) {
+            String n = a.optString(i).toUpperCase();
+            for (int id = 0; id < RP_NAMES.length; id++) if (RP_NAMES[id].equals(n)) m |= 1 << id;
+        }
+        return m;
+    }
+
+    static String describe(Layout l) {
+        return l.name + ": gas=" + names(l.gas) + " brake=" + names(l.brake) + " shift up=" + names(l.shiftUp)
+                + " down=" + names(l.shiftDown) + " view=" + names(l.view)
+                + (l.wheelDpad ? " wheel=D-pad" : "") + (l.pedalStick ? " pedals=stick" : "");
+    }
+
+    static String names(int m) {
+        StringBuilder sb = new StringBuilder();
+        for (int id = 0; id < RP_NAMES.length; id++)
+            if ((m & 1 << id) != 0) sb.append(sb.length() > 0 ? "+" : "").append(RP_NAMES[id]);
+        return sb.length() > 0 ? sb.toString() : "-";
+    }
+
+    private void setLayout(String json) {
+        menuOpen = false;
+        if (json == null || json.trim().isEmpty()) {
+            gameLayout = null;
+            Log.i(TAG, "layout: default");
+            return;
+        }
+        try {
+            gameLayout = parseLayout(new JSONObject(json));
+            Log.i(TAG, "layout: " + describe(gameLayout));
+        } catch (Exception e) {
+            gameLayout = null;
+            Log.w(TAG, "bad layout " + json, e);
+        }
+    }
+
+    /** The layout in effect: the game's, unless none is set or RetroArch's menu is open. */
+    static Layout activeLayout() {
+        Layout g = gameLayout;
+        return g == null || menuOpen ? DEFAULT_LAYOUT : g;
+    }
+
+    /** RetroPad buttons under a game layout (the default layout keeps buttonsFor below). */
+    static int buttonsFor(int raw, boolean gasOn, boolean brakeOn, int wheelDir, Layout l) {
+        int b = 0;
+        if ((raw & RAW_START) != 0) b |= 1 << RP_START;
+        if ((raw & RAW_LIVE) != 0) b |= 1 << RP_SELECT;
+        if ((raw & RAW_VIEW) != 0) b |= l.view;
+        if ((raw & RAW_SHIFT_UP) != 0) b |= l.shiftUp;
+        if ((raw & RAW_SHIFT_DOWN) != 0) b |= l.shiftDown;
+        if (l.wheelDpad && wheelDir < 0) b |= 1 << RP_UP;
+        if (l.wheelDpad && wheelDir > 0) b |= 1 << RP_DOWN;
+        if (gasOn) b |= l.gas;
+        if (brakeOn) b |= l.brake;
+        return b;
+    }
 
     /**
      * RetroPad button bitmask from the raw cabinet buttons, pedal and wheel positions.
@@ -242,7 +355,7 @@ public class BridgeService extends Service {
         byte[] in = new byte[8], kin = new byte[8];
         ByteBuffer msg = ByteBuffer.allocate(MSG_SIZE).order(ByteOrder.LITTLE_ENDIAN);
         int[] want = new int[FIELDS], held = new int[FIELDS];   // held = what RetroArch has
-        boolean gasOn = false, brakeOn = false, wheelNext = true;
+        boolean gasOn = false, brakeOn = false, wheelNext = true, comboHeld = false;
         int wheelDir = 0;
         int refresh = 0;
         long lastSlot = 0, lastRefresh = 0, lastFloorSave = System.currentTimeMillis(), lastLog = 0;
@@ -271,10 +384,20 @@ public class BridgeService extends Service {
                     brakeOn = brakeOn ? br > PEDAL_OFF : br >= PEDAL_ON;
                     int wAxis = wheelToAxis(wheel);
                     wheelDir = wheelDirFor(wAxis, wheelDir);
-                    int btn = buttonsFor(raw, gasOn, brakeOn, wheelDir, raState);
+                    // LIVE + START opens and closes RetroArch's menu; while it's open the
+                    // default layout applies, so the wheel can move through it.
+                    boolean combo = (raw & (RAW_LIVE | RAW_START)) == (RAW_LIVE | RAW_START);
+                    if (combo && !comboHeld && gameLayout != null) {
+                        menuOpen = !menuOpen;
+                        Log.i(TAG, "menu " + (menuOpen ? "open: default layout" : "closed: " + gameLayout.name));
+                    }
+                    comboHeld = combo;
+                    Layout lay = activeLayout();
+                    int btn = lay == DEFAULT_LAYOUT ? buttonsFor(raw, gasOn, brakeOn, wheelDir, raState)
+                            : buttonsFor(raw, gasOn, brakeOn, wheelDir, lay);
                     for (int id = 0; id < 16; id++) want[id] = (btn >> id) & 1;
                     want[F_WHEEL] = wAxis;
-                    want[F_PEDALS] = clamp(Math.round((br - g) * 32767));
+                    want[F_PEDALS] = lay.pedalStick ? clamp(Math.round((br - g) * 32767)) : 0;
                     outWheel = want[F_WHEEL]; outPedals = want[F_PEDALS]; outButtons = btn;
 
                     long now = System.currentTimeMillis();

@@ -174,6 +174,48 @@ The **Ridge Racer** system is `direct`: gas starts the cabinet's own launcher
 (`com.arcade/.activity.legal.LegalActivity`, the activity it starts from as
 HOME), with `clear_task` so each launch starts it fresh.
 
+### Per-game controls (`controls`)
+
+RetroArch 1.22.2 applies no remaps to Network RetroPad input, which is how the
+Wheel Bridge sends the cabinet's controls to RetroArch. So when a game's core
+wants the pedals or gears on other buttons, the launch spec carries a
+`controls` block instead. Grid Start sends it to the Wheel Bridge just before
+the game starts. With no block, it sends the default layout, and when Grid
+Start comes back to the front, it resets the bridge to the default.
+
+```json
+"controls": {
+  "name": "Power Drift (MAME)",
+  "gas": ["R"], "brake": ["L"],
+  "shift_up": ["B"], "shift_down": ["B"], "view": ["B"],
+  "wheel_dpad": false,
+  "pedal_stick": true
+}
+```
+
+- `gas`, `brake`, `shift_up`, `shift_down`, `view`: the RetroPad buttons each
+  control sends (`B Y SELECT START UP DOWN LEFT RIGHT A X L R L2 R2 L3 R3`).
+  `[]` sends nothing.
+- `wheel_dpad`: whether turning the wheel past half-lock sends D-pad Up/Down.
+- `pedal_stick`: whether the pedals also move the right stick's Y axis (gas up,
+  brake down).
+- A key that's missing keeps the default value: gas `A+R2`, brake `B+L2`, shift
+  up `R`, shift down `L`, VIEW `R`, `wheel_dpad` true, `pedal_stick` true.
+- LIVE (Select) and START can't be changed, so LIVE + START always opens
+  RetroArch's menu. While the menu is open, the bridge uses the default layout
+  so the wheel can move through it. Close the menu with LIVE + START again; if
+  you close it with "Resume" instead, the bridge doesn't notice until the next
+  LIVE + START.
+
+| Where | Layout | Why |
+|---|---|---|
+| PlayStation (`system.json`) | gas and brake `[]`, shift up/VIEW `A`, shift down `X`, no wheel D-pad | the neGcon reads twist and I/II from the sticks; neGcon A and B are RetroPad A and X |
+| Naomi `crzytaxi.json` | shift up `UP`, shift down `DOWN`, no wheel D-pad | Flycast reads Drive/Reverse from D-pad Up/Down |
+| Out Run `pdrift.json` | gas `R`, brake `L`, shifter and VIEW `B`, no wheel D-pad | MAME 2003-Plus reads Pedal 1/2 from R/L and the gear toggle from B |
+
+The bridge's status screen and log (`adb logcat -s WheelBridge`) show the layout
+in effect.
+
 ### Getting back from an app Grid Start can't change (`return`)
 
 A launch spec can carry a `return` block. After launching it, Grid Start runs a
@@ -310,9 +352,8 @@ What that sets up:
 |---|---|
 | `retroarch.cfg` | Network RetroPad on for player 1 (port 55400), LIVE + START opens the menu, touch overlay off, vsync and threaded video on at the panel's 63.65 Hz, audio latency 192 ms, ROM browser at `/storage/1A00-2B45/RetroArch/roms`, BIOS in `/storage/emulated/0/RetroArch/system` |
 | `autoconfig/` (`robot.cfg`, `umidokey2.cfg`) | profiles for the cabinet's own input devices that bind nothing, so they don't double up with the bridge |
-| `config/remaps/PCSX-ReARMed/PCSX-ReARMed.rmp` | every PS1 game uses a **neGcon**: wheel = twist, gas = I, brake = II, shift up/VIEW = A, shift down = B |
+| `config/remaps/PCSX-ReARMed/PCSX-ReARMed.rmp` | every PS1 game uses a **neGcon** (the remap only sets the controller type; the buttons come from Grid Start's PS1 `controls`) |
 | `config/PCSX-ReARMed/PCSX-ReARMed.opt` | neGcon steering on the cubic curve (gentle near the centre) |
-| `config/remaps/Flycast/crzytaxi.rmp` | Crazy Taxi: shift up = Drive, shift down = Reverse (the wheel no longer changes gear) |
 | `config/Flycast/Flycast.opt` | Flycast's faster settings (sound DSP off, frame skip, no filtering) |
 | `config/FinalBurn Neo/FinalBurn Neo.opt` | FBNeo's core options |
 

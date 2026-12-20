@@ -399,3 +399,16 @@ Without frame skip, only the two OutRun-board games reach full speed. The other 
 FBNeo `fbneo-frameskip-type = "Auto"` brings all four to 60–63.6 by not drawing some frames, but frame skip isn't wanted. All test option files were removed.
 
 The MAME 2003-Plus sets of Rad Mobile and Rad Rally (complete for that core, not for FBNeo) are in `/storage/1A00-2B45/RetroArch/roms/mame2003/`.
+
+## 13. Per-game control layouts (2026-12-20)
+
+**RetroArch 1.22.2 doesn't remap Network RetroPad buttons.** `input_driver.c` (`input_state_device`, tag `v1.22.2`) returns a remote button straight to the core ("Don't process binds if input is coming from Remote RetroPad"), and remote analog sticks override local ones. So the `.rmp` button remaps from §10 never applied to the cabinet:
+- the PS1 remap's button changes did nothing; only its device type (neGcon, `773`) took effect;
+- the Crazy Taxi remap did nothing.
+
+**Fix:** the Wheel Bridge takes a per-game layout (`BridgeService.Layout`). It's sent as a `com.kaddington.wheelbridge.LAYOUT` intent with extra `layout` (JSON), and an intent without the extra resets it. Grid Start sends a launch spec's `controls` block before starting the game and resets the bridge when it comes back to the front. The format is in the Grid Start README. LIVE + START toggles a "menu open" flag that switches back to the default layout, so the wheel still drives RetroArch's menu.
+
+- **Power Drift on MAME 2003-Plus:** gas and brake didn't work. The core's default "RetroPad" layout binds Pedal 1 to button 6 (= R) and Pedal 2 to button 5 (= L), on/off only. It assigns no analog axis by default. The Gear Shift is `IPT_BUTTON1 | IPF_TOGGLE` (= B). Its layout: gas R, brake L, shifter and VIEW B.
+- **PS1:** gas and brake send no digital buttons, so I/II follow the right stick. Otherwise the bridge's A/R2 and B/L2 would have forced full throttle and made the brake accelerate (neGcon I also reads B). Shift up and VIEW send A, shift down sends X (neGcon B), and the wheel isn't a D-pad.
+- **Crazy Taxi:** shift up = Up (Drive), shift down = Down (Reverse), no wheel D-pad.
+- The Flycast remap was removed; the PCSX-ReARMed remap now only sets the device type.
