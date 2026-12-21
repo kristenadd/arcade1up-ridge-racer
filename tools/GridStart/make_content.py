@@ -107,13 +107,16 @@ DIFF_ACE = [0, 1, 2, 3]     # Ace Driver, Victory Lap (DIFFICULTY)
 # 1-4 in the Ace Drivers (stepped through on the cabinet).
 def ridge_car(top):
     return ridge_opt("car", "Car type", 1, [(str(n), n) for n in range(1, top + 1)])
+# Ridge Racer 2's car types 1-8, named as in its Arcade Archives release (the user's list).
+RR2_CARS = ridge_opt("car", "Car type", 1, list(zip(
+    ["Blue 1", "Yellow 1", "Red 1", "Green 1", "Blue 2", "Yellow 2", "Red 2", "Green 2"], range(1, 9))))
 RIDGE_RUMBLE = ridge_opt("rumble", "Wheel feedback", 1, [("On", 1), ("Off", 0)])
 
 RIDGE_GAMES = {
     "Ridge Racer": {"title": "Ridge Racer", "subtitle": "Namco · 1993", "order": 1,
                     "vars": {"game": "RidgeRacer"}, "options": [ridge_diff(DIFF_RR), RIDGE_SPEED]},
     "Ridge Racer 2": {"title": "Ridge Racer 2", "subtitle": "Namco · 1994", "order": 2,
-                      "vars": {"game": "RidgeRacer2"}, "options": [ridge_diff(DIFF_RR), ridge_car(8), RIDGE_SPEED]},
+                      "vars": {"game": "RidgeRacer2"}, "options": [ridge_diff(DIFF_RR), RR2_CARS, RIDGE_SPEED]},
     "Rave Racer": {"title": "Rave Racer", "subtitle": "Namco · 1995", "order": 3,
                    "vars": {"game": "RaveRacer"},
                    "options": [ridge_diff(DIFF_RAVE), ridge_car(8), RIDGE_RUMBLE, RIDGE_SPEED]},

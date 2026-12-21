@@ -552,6 +552,6 @@ The Ridge Racer system in Grid Start lists the five games plus the stock launche
   | Rave Racer (115) | 1 / 3 / 5 / 7 | 1–8 | 1 on, 0 off |
   | Ace Driver (113), Victory Lap (114) | 0 / 1 / 2 / 3 | 1–4 | 1 on, 0 off |
 
-  Car type has no names, even in the stock screen; it shows the number. The stock launcher also sends `user_id` and `user_token` (its online account, for leaderboards); Grid Start doesn't. Grid Start's defaults match what the cabinet's stock settings were set to on 2026-12-20: mph, Easy, car 1, feedback on.
+  Car type has no names in the stock screen; it shows the number. Grid Start names Ridge Racer 2's eight (Blue 1, Yellow 1, Red 1, Green 1, Blue 2, Yellow 2, Red 2, Green 2, as 1–8) after its Arcade Archives release, as the user listed them; the order is assumed to match. The stock launcher also sends `user_id` and `user_token` (its online account, for leaderboards); Grid Start doesn't. Grid Start's defaults match what the cabinet's stock settings were set to on 2026-12-20: mph, Easy, car 1, feedback on.
 - Returning: START + LIVE held for a second brings Grid Start back, and the game app is closed. "Arcade1Up Launcher" opens the stock launcher as before (brake on its home screen, or START + LIVE).
 - **Stock launcher carousel showing only Ridge Racer:** once, after a long uptime with many restarts, its game carousel held only Ridge Racer, so the wheel had nothing to move to. A reboot brought the other games back. Closing it on return wasn't the cause (checked with `am kill`).
