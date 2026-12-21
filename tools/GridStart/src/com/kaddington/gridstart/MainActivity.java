@@ -332,7 +332,7 @@ public class MainActivity extends Activity implements LauncherView.Model, Cabine
             Log.i(TAG, "launch " + (g != null ? s.id + "/" + g.id : s.id) + ": " + Launch.describe(i));
             saveState();
             // The game's control layout (or the default) is in place before it starts.
-            BridgeLayout.send(this, r.spec.optJSONObject("controls"));
+            BridgeLayout.send(this, r.spec.optJSONObject("controls"), BridgeLayout.isRetroArchGame(r.spec));
             if (r.spec.has("controls")) Log.i(TAG, "controls: " + r.spec.optJSONObject("controls"));
             launchedAt = System.currentTimeMillis();
             sounds.play("start");

@@ -214,6 +214,11 @@ Start comes back to the front, it resets the bridge to the default.
   so the wheel can move through it. Close the menu with LIVE + START again; if
   you close it with "Resume" instead, the bridge doesn't notice until the next
   LIVE + START.
+- START + VIEW leaves the game. If Grid Start launched it (a RetroArch launch
+  spec with a `ROM` extra), the bridge sends RetroArch `QUIT` and you land back
+  in Grid Start. If RetroArch was opened on its own (the RetroArch tile) and you
+  loaded a game from its menu, it sends `CLOSE_CONTENT` and you go back to
+  RetroArch's menu. Neither button reaches the game while both are held.
 
 | Where | Layout | Why |
 |---|---|---|
@@ -326,7 +331,8 @@ cab shell am start -n com.kaddington.wheelbridge/.MainActivity
 
 Its mapping is in `CABINET_NOTES.md` §5:
 - wheel = left stick X, gas and brake = right stick Y;
-- LIVE = Select, START = Start, LIVE + START = RetroArch menu;
+- LIVE = Select, START = Start, LIVE + START = RetroArch menu,
+  START + VIEW = leave the game (see "Per-game controls");
 - shifter = R/L;
 - the wheel past half-lock = D-pad Up/Down, for RetroArch's menus.
 
@@ -358,7 +364,7 @@ What that sets up:
 
 | File | Does |
 |---|---|
-| `retroarch.cfg` | Network RetroPad on for player 1 (port 55400), LIVE + START opens the menu, touch overlay off, vsync and threaded video on at the panel's 63.65 Hz, audio latency 192 ms, ROM browser at `/storage/1A00-2B45/RetroArch/roms`, BIOS in `/storage/emulated/0/RetroArch/system` |
+| `retroarch.cfg` | Network RetroPad on for player 1 (port 55400), LIVE + START opens the menu, touch overlay off, controller/remap/override notifications off, vsync and threaded video on at the panel's 63.65 Hz, audio latency 192 ms, ROM browser at `/storage/1A00-2B45/RetroArch/roms`, BIOS in `/storage/emulated/0/RetroArch/system` |
 | `autoconfig/` (`robot.cfg`, `umidokey2.cfg`) | profiles for the cabinet's own input devices that bind nothing, so they don't double up with the bridge |
 | `config/remaps/PCSX-ReARMed/PCSX-ReARMed.rmp` | every PS1 game uses a **neGcon** (the remap only sets the controller type; the buttons come from Grid Start's PS1 `controls`) |
 | `config/PCSX-ReARMed/PCSX-ReARMed.opt` | neGcon steering on the cubic curve (gentle near the centre) |

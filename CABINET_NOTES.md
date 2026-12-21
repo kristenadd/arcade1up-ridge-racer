@@ -398,6 +398,7 @@ How it works:
   | LIVE | Select | coin | — |
   | START | Start | start | — |
   | LIVE + START | Start+Select | opens the RetroArch menu | closes the menu |
+  | START + VIEW | (not sent) | quits RetroArch if Grid Start launched the game, else closes the game to RetroArch's menu | — |
 
   - Shifter-down (L) does nothing in Out Run, since its gear is a single toggle on R.
   - This was unit-checked on the Mac with `buttonsFor()`/`wheelDirFor()`, including the hysteresis. **Confirmed on the cabinet: the wheel navigates menus, and the shifter changes gear in Out Run.**
@@ -525,3 +526,9 @@ The MAME 2003-Plus runs of Rad Mobile and Rad Rally used that core's own sets, w
 - **PS1:** gas and brake send no digital buttons, so I/II follow the right stick. Otherwise the bridge's A/R2 and B/L2 would have forced full throttle and made the brake accelerate (neGcon I also reads B). Shift up and VIEW send A, shift down sends X (neGcon B), and the wheel isn't a D-pad.
 - **Crazy Taxi:** shift up = Up (Drive), shift down = Down (Reverse), no wheel D-pad.
 - The Flycast remap was removed; the PCSX-ReARMed remap now only sets the device type.
+
+## 14. START + VIEW exit, quieter startup (2026-12-20)
+
+- **START + VIEW** leaves a game. The bridge sends a command to RetroArch's network command port (UDP 55355): `QUIT` when Grid Start launched the game, `CLOSE_CONTENT` otherwise. Grid Start says which with the `quit_on_exit` extra on the `com.kaddington.wheelbridge.LAYOUT` intent; it's true for a RetroArch launch spec with a `ROM` extra, and false for the RetroArch tile (which only opens the menu) and when Grid Start comes back to the front. The combo only acts while `GET_STATUS` reports a game. `QUIT` is sent twice, 250 ms apart, in case `quit_press_twice` asks for a confirming press.
+- RetroArch notifications off: `notification_show_autoconfig`, `notification_show_autoconfig_fails`, `notification_show_remap_load`, `notification_show_config_override_load` (the "umidokey2 configured" and remap/override popups).
+- MAME 2003-Plus: `mame2003-plus_skip_disclaimer` and `mame2003-plus_skip_warnings` enabled, so the disclaimer and the "this game doesn't work properly" screens are skipped (`config/MAME 2003-Plus/MAME 2003-Plus.opt`).
