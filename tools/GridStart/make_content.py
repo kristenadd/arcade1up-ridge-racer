@@ -93,26 +93,36 @@ def ridge_opt(oid, label, default, values):
     return {"id": oid, "label": label, "default": str(default),
             "values": [{"label": l, "value": str(v)} for l, v in values]}
 
-RIDGE_SPEED = ridge_opt("speed", "Speed units", 0, [("km/h", 0), ("mph", 1)])
-def ridge_diff(default, top):
-    return ridge_opt("difficulty", "Difficulty", default, [(str(n), n) for n in range(1, top + 1)])
-RIDGE_CAR = ridge_opt("car", "Car type", 1, [(str(n), n) for n in range(1, 5)])
+RIDGE_SPEED = ridge_opt("speed", "Speed units", 1, [("km/h", 0), ("mph", 1)])
+# Difficulty is Easy / Medium / Hard / Expert in every game, as the stock settings screen
+# shows it, but each game is sent its own numbers (c.a.i.c.c.g, .h and the DIFFICULTY rows).
+DIFF_NAMES = ["Easy", "Medium", "Hard", "Expert"]
+def ridge_diff(numbers, default="Easy"):
+    return ridge_opt("difficulty", "Difficulty", numbers[DIFF_NAMES.index(default)],
+                     list(zip(DIFF_NAMES, numbers)))
+DIFF_RR = [1, 4, 5, 7]      # Ridge Racer, Ridge Racer 2 (DIFFICULTY_RIDGE_RACER)
+DIFF_RAVE = [1, 3, 5, 7]    # Rave Racer (DIFFICULTY_RIDGE_RACER_FIVE)
+DIFF_ACE = [0, 1, 2, 3]     # Ace Driver, Victory Lap (DIFFICULTY)
+# Car type has no names, in the stock screen either: 1-8 in Ridge Racer 2 and Rave Racer,
+# 1-4 in the Ace Drivers (stepped through on the cabinet).
+def ridge_car(top):
+    return ridge_opt("car", "Car type", 1, [(str(n), n) for n in range(1, top + 1)])
 RIDGE_RUMBLE = ridge_opt("rumble", "Wheel feedback", 1, [("On", 1), ("Off", 0)])
 
 RIDGE_GAMES = {
     "Ridge Racer": {"title": "Ridge Racer", "subtitle": "Namco · 1993", "order": 1,
-                    "vars": {"game": "RidgeRacer"}, "options": [ridge_diff(4, 8), RIDGE_SPEED]},
+                    "vars": {"game": "RidgeRacer"}, "options": [ridge_diff(DIFF_RR), RIDGE_SPEED]},
     "Ridge Racer 2": {"title": "Ridge Racer 2", "subtitle": "Namco · 1994", "order": 2,
-                      "vars": {"game": "RidgeRacer2"}, "options": [ridge_diff(4, 8), RIDGE_CAR, RIDGE_SPEED]},
+                      "vars": {"game": "RidgeRacer2"}, "options": [ridge_diff(DIFF_RR), ridge_car(8), RIDGE_SPEED]},
     "Rave Racer": {"title": "Rave Racer", "subtitle": "Namco · 1995", "order": 3,
                    "vars": {"game": "RaveRacer"},
-                   "options": [ridge_diff(3, 8), RIDGE_CAR, RIDGE_RUMBLE, RIDGE_SPEED]},
+                   "options": [ridge_diff(DIFF_RAVE), ridge_car(8), RIDGE_RUMBLE, RIDGE_SPEED]},
     "Ace Driver": {"title": "Ace Driver", "subtitle": "Namco · 1994", "order": 4,
                    "vars": {"game": "AceDriver"},
-                   "options": [ridge_diff(1, 4), RIDGE_CAR, RIDGE_RUMBLE, RIDGE_SPEED]},
+                   "options": [ridge_diff(DIFF_ACE), ridge_car(4), RIDGE_RUMBLE, RIDGE_SPEED]},
     "Ace Driver Victory Lap": {"title": "Ace Driver: Victory Lap", "subtitle": "Namco · 1996", "order": 5,
                                "vars": {"game": "AceDriverVictoryLap"},
-                               "options": [ridge_diff(1, 4), RIDGE_CAR, RIDGE_RUMBLE, RIDGE_SPEED]},
+                               "options": [ridge_diff(DIFF_ACE), ridge_car(4), RIDGE_RUMBLE, RIDGE_SPEED]},
     # The cabinet's own launcher, at the activity it starts from as HOME.
     # clear_task: start it fresh each time rather than stacking another home screen.
     "Arcade1Up Launcher": {
