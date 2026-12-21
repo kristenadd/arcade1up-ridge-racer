@@ -1,7 +1,112 @@
-# Arcade1Up Ridge Racer cabinet: APK teardown and plan for adding games
+# Arcade1Up Ridge Racer cabinet: hardware, software and adding games
 
-These notes come from static analysis of `APKs/1.0.18/ridge.apk` and `APKs/1.0.18/ridgegame.apk`.
-Nothing here has been checked on the cabinet yet. Items marked **(verify)** need an ADB shell on the cabinet.
+Section 0 is a porting guide: the hardware, what software can run on it, and measured performance. It was read from the cabinet itself on 2026-12-20. Sections 1–3 began as static analysis of `APKs/1.0.18/ridge.apk` and `APKs/1.0.18/ridgegame.apk`, before ADB access. Items still marked **(verify)** in them were never checked on the cabinet. The later sections were worked out on the cabinet.
+
+---
+
+## 0. Porting guide: the hardware and what it can run
+
+### At a glance
+
+| | |
+|---|---|
+| SoC | MediaTek **MT8168B** (`ro.board.platform=mt8168`, board `tb8168p1_bsp`, model `P71`) |
+| CPU | 4 × ARM **Cortex-A53** (r0p4), one cluster, all cores identical. They're ARMv8-A cores, but the kernel and userland are **32-bit**. |
+| Clock | Available steps 1.834 / 1.917 / 2.001 GHz, but every core runs at **1.834 GHz**, even under full load. Governor `schedutil`; `scaling_max_freq` isn't writable without root. |
+| GPU | ARM **Mali-G52 MC2** (Bifrost), driver r20p0 |
+| Graphics APIs | **OpenGL ES 3.2** with AEP, EGL 1.4, **Vulkan 1.1** (level 1, compute) |
+| RAM | **935 MB** total; about **400 MB available** with Grid Start and the Wheel Bridge running; 514 MB zram swap |
+| Internal storage | `/data` 1.6 GB, about **650 MB free** |
+| SD card | 119 GB FAT32, portable storage at `/storage/1A00-2B45` |
+| Display | **1280×960** (4:3), density 213, one mode only: **63.65 Hz** |
+| Audio | Primary output **48 kHz**, HAL buffer 1024 frames (21 ms) |
+| OS | Android **10** (SDK 29), build `GT08_V1.0.14`, `user`, security patch 2020-09-05, kernel 4.14.141 `armv7l`, SELinux **Enforcing**, no root |
+| I/O | USB host (a keyboard and mouse work), Wi-Fi, Bluetooth / BLE, an `eth0` interface, a touchscreen-capable input stack (no panel is fitted) |
+
+### CPU: what a build must target
+
+- **32-bit ARM only.** `ro.product.cpu.abilist=armeabi-v7a,armeabi`; `abilist64` is empty, `ro.zygote=zygote32`, and the kernel reports `armv7l`. AArch64 code can't run at all, so build `armeabi-v7a` (A32/T32). Android's ART tunes for `cortex-a53`.
+- **Instruction set extensions** (`/proc/cpuinfo`): `neon vfpv3 vfpv4 vfpd32 idiva idivt lpae tls`, plus the ARMv8 extensions in AArch32: `aes pmull sha1 sha2 crc32`. NEON SIMD is available; hardware integer divide exists in both ARM and Thumb.
+- **Single-thread speed is the limit.** A Cortex-A53 is an in-order core, and at 1.834 GHz one core is roughly a 2014-era budget-phone core. An emulator whose main CPU loop needs more than one such core doesn't reach full speed. More threads only help if the work really splits, for example rendering on another thread or several CPUs emulated in parallel.
+- **No big.LITTLE.** All four cores are the same speed, so it doesn't matter which core a thread lands on.
+- **JIT and dynamic recompilers work.** Apps may map executable memory. Flycast's SH4 dynarec and PCSX ReARMed's ARM dynarec both run, and RetroArch loads cores as executable files from its own data folder (`avc: granted { execute }` for `app_data_file`).
+- **No hardware performance counters or CPU frequency statistics** are readable without root (`cpufreq/stats` doesn't exist). For profiling use timing, `top -H`, or simpleperf if the build allows it.
+
+### GPU
+
+- **Mali-G52 MC2** at an unknown clock: GPU frequency files aren't exposed.
+- `GLES: ARM, Mali-G52 MC2, OpenGL ES 3.2 v1.r20p0-01rel0`, `libGLES_mali.so`, `vulkan.mt8168.so`.
+- `android.hardware.vulkan.version=4198400` (Vulkan 1.1), `vulkan.level=1`, `vulkan.compute`, `opengles.aep`.
+- So far the GPU hasn't been the bottleneck. In every slow case measured, a CPU thread was pinned at 96–100% and the Mali threads (`mali-cmar-backe`) stayed under 7%. 3D-heavy ports (Model 2/3, Naomi) should still measure GPU time separately.
+
+### Memory
+
+- `MemTotal` is 957,696 kB. With the system, Grid Start and the Wheel Bridge running, `MemAvailable` is about 400 MB.
+- There's 514 MB of zram swap, and `lmkd` kills background apps under pressure.
+- Flycast running Crazy Taxi used about 340 MB resident and pushed the system into swap. **Plan for 300 MB or less in a native process.** A port that needs more than about 350 MB will thrash or be killed.
+- Java heap limit: `heapgrowthlimit=128m` (`heapsize=256m` with `largeHeap`). Native allocations don't count against it.
+- Keep an eye on whatever is left in the background. Keisho, RetroArch and the stock launcher each hold their memory until Android kills them.
+
+### Storage
+
+- **Internal storage** (`/storage/emulated/0`) has about 650 MB free, so it suits configs, saves and small content. Grid Start's content folder lives there.
+- **The SD card** (`/storage/1A00-2B45`) is FAT32, so no single file can be over 4 GB. Any app can read it with `READ_EXTERNAL_STORAGE`. Apps can only write to their own `Android/data/<package>/` folder there; ADB can write anywhere.
+- ROMs and discs go on the SD card (`RetroArch/roms/...`). Keisho keeps its ROMs in its own `Android/data/io.github.keisho_emu.keisho/files/roms`.
+
+### Display and timing
+
+- The panel has **one mode: 1280×960 at 63.65 Hz**. Nothing can switch it to 60 Hz.
+- **With vsync** (smooth), a 60 Hz game runs about **6% fast**, and its emulation costs 6% more CPU per second. RetroArch, for example, needs `video_refresh_rate = 63.650005` and `audio_max_timing_skew` of at least 0.07 so the audio can follow.
+- **Without vsync**, games run at their own speed, but about 1 frame in 16 is shown twice. That's the uneven pacing PS1 Ridge Racer showed before vsync went on.
+- **Full speed here means a steady 63.6 fps.**
+- The panel is 4:3, which suits most arcade and console games of the era with no scaling tricks.
+
+### Audio
+
+- The primary output is 48 kHz with a 1024-frame HAL buffer.
+- OpenSL ES works (RetroArch's `opensl` driver).
+- When games are paced by audio (vsync off), RetroArch needed `audio_latency = 192` ms to avoid crackling, so allow for deep buffers.
+
+### Controls: how a port reads the cabinet
+
+- **Analog:** `/dev/umidokey3` returns 4 bytes per read: brake, gas, wheel, 0.
+  - Pedals rest at 255; lower values mean pressed, and the fully-pressed value varies, so learn the minimum.
+  - Wheel: 0 = full left, 128 = centre, 255 = full right; about 120° each way.
+- **Buttons:** `/dev/umidokey`, P1 as a 16-bit little-endian word: START `0x0020`, shift up `0x0040`, VIEW `0x0080`, LIVE `0x0200`, shift down `0x4000`.
+- **Who can read them:** apps with `targetSdkVersion` 25 or lower, which run in the `untrusted_app_25` SELinux domain. Higher targets are refused. Grid Start, the Wheel Bridge and Keisho all target 25 for this reason.
+- **Key events:** the same controls also arrive as ordinary key events, digital only, from the `umidokey2` and `robot` devices (§4). Those are enough for menus.
+- **No virtual gamepad:** apps can't write `/dev/uinput`. RetroArch gets the analog controls through the Wheel Bridge's Network RetroPad, and a port can read the devices directly.
+- Details are in §2, §4 and §5.
+
+### Fitting in with Grid Start
+
+- Grid Start is the home app. It starts a port with an explicit intent: `package`/`activity` plus string, int or boolean extras from the game's JSON (Keisho, for example, takes `--es game <set> --es difficulty <level>`).
+- To exit, a port finishes its activity, and Android returns to Grid Start.
+- For apps that don't exit on their own, Grid Start's `return` watcher can bring it back on a held button combination.
+- Grid Start's per-game `controls` block only matters for RetroArch, because it sets the Wheel Bridge's layout. A port that reads the devices itself can ignore it.
+
+### Measured performance (2026-12-19/20)
+
+Measured on the cabinet. "Full speed" means 63.6 fps with vsync on, or 60 fps when paced by audio.
+
+| What | Emulated hardware | Result | CPU |
+|---|---|---|---|
+| Stock Ridge Racer (Unity + Namco's own System 22 emulator) | Namco System 22 | full speed | — |
+| FBNeo: Out Run, Turbo Out Run | Sega OutRun (2 × 68000 + Z80) | **63.6, full speed** | main thread 72–79% of a core |
+| PCSX ReARMed (dynarec): Ridge Racer | PlayStation | **63.6, full speed** | about 50% of a core in total |
+| MAME 2003-Plus: Power Drift | Sega Y Board (3 × 68000) | 57–61 | 96% |
+| FBNeo: Power Drift | Sega Y Board | 46–55 | 100% |
+| FBNeo: OutRunners, Rad Rally, Rad Mobile | Sega System 32 (NEC V60) | 36–56 | 96–100% |
+| MAME 2003-Plus: the same three | Sega System 32 | 30–53 | 100% |
+| Flycast (SH4 dynarec): Crazy Taxi | Sega Naomi | 37–52 | `Flycast-emu` thread at 100% |
+| FBNeo: Daytona USA | Sega Model 2 (interpreted) | about 30, half speed | 91% plus 3 helpers at about 28% |
+
+What this means for a port:
+- **One interpreted 68000-class CPU** plus sound fits comfortably in one core.
+- **Three 68000s or a V60** use a whole core and fall 5–40% short. Frame skip (FBNeo's "Auto") recovers speed by not drawing frames, since drawing is about half the work on these boards.
+- **Dynarecs:** a dynarec'd 33 MHz-class CPU (the PS1) fits easily. A dynarec'd 200 MHz SH4 (Naomi and Dreamcast) doesn't quite.
+- **Model 1, 2 and 3:** they need several hundred MHz of RISC CPU plus geometry DSPs. Interpreted on one A53 core they run at about half speed or worse. Getting there needs a recompiler for the main CPU and the DSPs, with that work spread across all four cores. The Keisho project is measuring this; its profiling data is in its own repository.
+- **Memory** is the other hard limit. Keep a native port under about 300 MB.
 
 ---
 
