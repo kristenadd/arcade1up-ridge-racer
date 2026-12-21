@@ -378,7 +378,13 @@ final class LauncherView extends View {
                 Bitmap b = images.get(logo, 320);
                 RectF in = new RectF(t.left + 14, t.top + 12, t.right - 14, t.bottom - 12);
                 if (b != null) {
+                    // A copy made at about the drawn size (16 px steps), since the GPU's
+                    // filtering leaves thin lines jagged when it shrinks much; the 320 px
+                    // one stands in while that loads.
                     fit(b, in, r);
+                    int dim = ((int) Math.ceil(Math.max(r.width(), r.height()) / 16f)) * 16;
+                    Bitmap exact = dim < 320 ? images.get(logo, dim) : null;
+                    if (exact != null) b = exact;
                     p.setAlpha(alpha);
                     c.drawBitmap(b, null, r, p);
                     p.setAlpha(255);
