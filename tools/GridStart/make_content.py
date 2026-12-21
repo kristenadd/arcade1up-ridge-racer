@@ -110,6 +110,10 @@ def ridge_car(top):
 # Ridge Racer 2's car types 1-8, named as in its Arcade Archives release (the user's list).
 RR2_CARS = ridge_opt("car", "Car type", 1, list(zip(
     ["Blue 1", "Yellow 1", "Red 1", "Green 1", "Blue 2", "Yellow 2", "Red 2", "Green 2"], range(1, 9))))
+# Rave Racer's car types, named as the user listed them (1-6). The colours repeat, so
+# each keeps its number; the stock screen also allows 7 and 8, which have no names yet.
+RAVE_CARS = ridge_opt("car", "Car type", 1, list(zip(
+    ["1 Blue", "2 Yellow", "3 Red", "4 Green", "5 Blue", "6 Yellow", "7", "8"], range(1, 9))))
 RIDGE_RUMBLE = ridge_opt("rumble", "Wheel feedback", 1, [("On", 1), ("Off", 0)])
 
 RIDGE_GAMES = {
@@ -119,7 +123,7 @@ RIDGE_GAMES = {
                       "vars": {"game": "RidgeRacer2"}, "options": [ridge_diff(DIFF_RR), RR2_CARS, RIDGE_SPEED]},
     "Rave Racer": {"title": "Rave Racer", "subtitle": "Namco · 1995", "order": 3,
                    "vars": {"game": "RaveRacer"},
-                   "options": [ridge_diff(DIFF_RAVE), ridge_car(8), RIDGE_RUMBLE, RIDGE_SPEED]},
+                   "options": [ridge_diff(DIFF_RAVE), RAVE_CARS, RIDGE_RUMBLE, RIDGE_SPEED]},
     "Ace Driver": {"title": "Ace Driver", "subtitle": "Namco · 1994", "order": 4,
                    "vars": {"game": "AceDriver"},
                    "options": [ridge_diff(DIFF_ACE), ridge_car(4), RIDGE_RUMBLE, RIDGE_SPEED]},
