@@ -308,10 +308,14 @@ final class LauncherView extends View {
 
         Map<String, Integer> ch = model.choices(g);
         float y = box.top + 110;
-        for (int i = 0; i <= g.options.size(); i++) {
-            boolean go = i == g.options.size();
+        // Rows shrink to fit the panel when a game has more settings (Rave Racer has four).
+        int n = g.options.size();
+        float gap = n > 3 ? 10 : 14, goH = n > 3 ? 60 : 70;
+        float rowH = n == 0 ? 84 : Math.min(84, (box.bottom - 18 - y - goH - n * gap) / n);
+        for (int i = 0; i <= n; i++) {
+            boolean go = i == n;
             boolean on = i == row;
-            RectF rr = new RectF(box.left + 20, y, box.right - 20, y + (go ? 70 : 84));
+            RectF rr = new RectF(box.left + 20, y, box.right - 20, y + (go ? goH : rowH));
             p.setColor(on ? 0x5535D2FF : 0x30FFFFFF);
             c.drawRoundRect(rr, 10, 10, p);
             if (on) {
@@ -335,21 +339,21 @@ final class LauncherView extends View {
                 text.setTextAlign(Paint.Align.LEFT);
                 text.setTextSize(20);
                 text.setColor(DIM);
-                c.drawText(o.label.toUpperCase(), rr.left + 18, rr.top + 28, text);
+                c.drawText(o.label.toUpperCase(), rr.left + 18, rr.top + rowH * 0.33f, text);
                 text.setTypeface(heavy);
                 text.setTextAlign(Paint.Align.CENTER);
                 text.setTextSize(32);
                 text.setColor(on ? TEXT : 0xFFC9D0EA);
-                c.drawText(o.labels.get(k).toUpperCase(), rr.centerX(), rr.top + 68, text);
+                c.drawText(o.labels.get(k).toUpperCase(), rr.centerX(), rr.top + rowH * 0.81f, text);
                 if (on) {
                     // Arrows show the wheel changes this one, and which way there is more.
                     p.setColor(k > 0 ? HILITE : 0x40FFFFFF);
-                    arrow(c, rr.left + 34, rr.top + 58, -1);
+                    arrow(c, rr.left + 34, rr.top + rowH * 0.69f, -1);
                     p.setColor(k < o.values.size() - 1 ? HILITE : 0x40FFFFFF);
-                    arrow(c, rr.right - 34, rr.top + 58, 1);
+                    arrow(c, rr.right - 34, rr.top + rowH * 0.69f, 1);
                 }
             }
-            y = rr.bottom + 14;
+            y = rr.bottom + gap;
         }
     }
 
