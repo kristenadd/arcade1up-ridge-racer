@@ -43,7 +43,7 @@ Section 0 is a porting guide: the hardware, what software can run on it, and mea
 
 - `MemTotal` is 957,696 kB. With the system, Grid Start and the Wheel Bridge running, `MemAvailable` is about 400 MB.
 - There's 514 MB of zram swap, and `lmkd` kills background apps under pressure.
-- Flycast running Crazy Taxi used about 340 MB resident and pushed the system into swap. **Plan for 300 MB or less in a native process.** A port that needs more than about 350 MB will thrash or be killed.
+- Flycast running Crazy Taxi used about 340 MB resident and pushed the system into swap. **Plan for 300 MB or less in a native process.** A port that needs more than about 350 MB will thrash or be killed. This is what rules out Sega Model 3.
 - Java heap limit: `heapgrowthlimit=128m` (`heapsize=256m` with `largeHeap`). Native allocations don't count against it.
 - Keep an eye on whatever is left in the background. Keisho, RetroArch and the stock launcher each hold their memory until Android kills them.
 
@@ -117,7 +117,7 @@ What this means for a port:
   - It's also compiled for the Cortex-A53 (`-mtune=cortex-a53`, Thumb-2) with profile-guided optimisation, which gains about 20%. Without that profile, Daytona drops from about 74 fps to 57, just under the 57.5 it needs.
   - Details are in Keisho's `android/arcade1up/Arcade1Up.md` ("How it reaches full speed").
   - The lesson for any heavy port: the single-thread limit above is a limit for **one thread**. An emulator that puts sound, geometry and drawing on their own threads, and pins its busiest threads to separate cores, can use the whole chip.
-  - Model 3 hasn't been tried.
+  - **Model 3 couldn't run, because it doesn't fit in memory.** The cabinet leaves about 400 MB available (see "Memory"), less than Model 3 emulation needs. Keisho's notes add a second obstacle: Model 3 needs a JIT, and Keisho has none for 32-bit ARM. Even with a JIT, memory would still rule it out.
 - **Memory** is the other hard limit. Keep a native port under about 300 MB.
 
 ---
