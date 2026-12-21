@@ -1,5 +1,6 @@
 package com.kaddington.gridstart;
 
+import android.app.ActivityManager;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
@@ -29,7 +30,8 @@ import java.util.Set;
  * "return": {
  *   "packages": ["com.arcade", "com.arcade1up.RidgeRacer_en"],   watched while one is in front
  *   "hold": ["START", "LIVE"], "hold_ms": 1000,                  held together anywhere in them
- *   "brake_on": ["com.arcade/.activity.RacerGameHomeActivity"]   brake pressed on these screens
+ *   "brake_on": ["com.arcade/.activity.RacerGameHomeActivity"],  brake pressed on these screens
+ *   "close": true                       end the packages' processes once Grid Start is back
  * }
  * </pre>
  *
@@ -97,7 +99,10 @@ public class ReturnWatcher extends Service implements Runnable {
         super.onDestroy();
     }
 
+    private boolean close;
+
     private void parse(JSONObject r) {
+        close = r.optBoolean("close", false);
         packages.clear();
         brakeOn.clear();
         JSONArray p = r.optJSONArray("packages");
@@ -218,6 +223,26 @@ public class ReturnWatcher extends Service implements Runnable {
         Intent i = new Intent(this, MainActivity.class)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
         try { startActivity(i); } catch (Exception e) { Log.e(TAG, "return", e); }
+        if (close) closeLater(new HashSet<>(packages), getApplicationContext());
+    }
+
+    /**
+     * Ends the packages' processes once they're behind Grid Start. Grid Start can't
+     * force-stop other apps, but killBackgroundProcesses (KILL_BACKGROUND_PROCESSES, a
+     * normal permission) ends any that are in the background, system apps included.
+     * Its own thread, since this service stops as soon as Grid Start is in front.
+     */
+    private static void closeLater(final Set<String> pkgs, final Context ctx) {
+        new Thread(() -> {
+            ActivityManager am = (ActivityManager) ctx.getSystemService(Context.ACTIVITY_SERVICE);
+            for (long wait : new long[] {1200, 2500}) {   // again, in case one was still on its way out
+                sleep(wait);
+                for (String p : pkgs) {
+                    try { am.killBackgroundProcesses(p); } catch (Exception e) { Log.w(TAG, "close " + p, e); }
+                }
+            }
+            Log.i(TAG, "closed " + pkgs);
+        }, "gridstart-close").start();
     }
 
     /** Follows the resumed activity through usage events (needs usage access). */

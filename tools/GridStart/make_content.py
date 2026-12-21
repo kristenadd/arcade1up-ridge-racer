@@ -75,7 +75,8 @@ SYSTEMS = {
                    # Grid Start's ReturnWatcher: how to get back from a launcher it can't change.
                    "return": {"packages": ["com.arcade", "com.arcade1up.RidgeRacer_en"],
                               "hold": ["START", "LIVE"], "hold_ms": 1000,
-                              "brake_on": ["com.arcade/.activity.RacerGameHomeActivity"]}},
+                              "brake_on": ["com.arcade/.activity.RacerGameHomeActivity"],
+                              "close": True}},
     },
     # "cabinet": "" = no cabinet image in the panel (the logo shows instead), and
     # make_content doesn't copy one.

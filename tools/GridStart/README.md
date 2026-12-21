@@ -239,7 +239,8 @@ and brings Grid Start back. It stops when Grid Start is in front again.
 "return": {
   "packages": ["com.arcade", "com.arcade1up.RidgeRacer_en"],
   "hold": ["START", "LIVE"], "hold_ms": 1000,
-  "brake_on": ["com.arcade/.activity.RacerGameHomeActivity"]
+  "brake_on": ["com.arcade/.activity.RacerGameHomeActivity"],
+  "close": true
 }
 ```
 
@@ -249,6 +250,10 @@ and brings Grid Start back. It stops when Grid Start is in front again.
 - `brake_on`: screens (activities) where pressing brake returns. The press has
   to start on that screen, so a brake still held from a race or from backing
   out of a settings screen doesn't count.
+- `close`: once Grid Start is back in front, end the `packages`' processes
+  (`killBackgroundProcesses`, which works on background apps, system apps
+  included). Ridge Racer uses it so neither the stock launcher nor the game
+  stays in memory.
 
 On Ridge Racer, brake on the stock home screen or START + LIVE held for a second
 returns. The stock settings screens are separate activities, so brake still
