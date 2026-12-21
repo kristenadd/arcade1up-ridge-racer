@@ -145,6 +145,9 @@ replaces), then every `${var}` is filled in.
 }
 ```
 
+- Extras: a string that comes out empty is left out. `"int:${var}"` is sent as
+  an int extra, or left out if `${var}` is empty, for apps that read numbers
+  (the Ridge Racer games' settings).
 - Without `activity`, the package's own launch intent is used.
 - An `activity` starting with `.` is relative to the package.
 - An extra that comes out as an empty string is left out, so Keisho starts with

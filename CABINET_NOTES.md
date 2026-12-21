@@ -535,3 +535,24 @@ The MAME 2003-Plus runs of Rad Mobile and Rad Rally used that core's own sets, w
 - MAME 2003-Plus: `mame2003-plus_skip_disclaimer` and `mame2003-plus_skip_warnings` enabled, so the disclaimer and the "this game doesn't work properly" screens are skipped (`config/MAME 2003-Plus/MAME 2003-Plus.opt`).
 - **OutRun 2006: Coast 2 Coast** (the `org.outrun.android` port, `.OutRunActivity`) is a direct system after Out Run. Grid Start's ReturnWatcher brings Grid Start back when START + LIVE are held for a second while it's in front.
 - **Returning from Ridge Racer closes both apps.** The Ridge Racer return block has `"close": true`: after bringing Grid Start back, ReturnWatcher calls `ActivityManager.killBackgroundProcesses` for `com.arcade` and `com.arcade1up.RidgeRacer_en` (at 1.2 s and again 2.5 s later). Grid Start can't force-stop apps, but this works on background processes even though `com.arcade` runs as uid 1000 (checked with `am kill com.arcade`, which makes the same call).
+
+## 15. The Ridge Racer games started directly (2026-12-20)
+
+The Ridge Racer system in Grid Start lists the five games plus the stock launcher, in this order: Ridge Racer, Ridge Racer 2, Rave Racer, Ace Driver, Ace Driver: Victory Lap, Arcade1Up Launcher. Each game starts the way the stock launcher starts it (`com.arcade`, `c.a.i.g.b.f.e.b`):
+
+- `com.arcade1up.RidgeRacer_en/com.unity3d.player.UnityPlayerActivity`, action `VIEW`, `FLAG_ACTIVITY_NEW_TASK`.
+- `--es game` `RidgeRacer`, `RidgeRacer2`, `AceDriver`, `AceDriverVictoryLap` or `RaveRacer`. These are game ids 111–115 in that order (`c.a.i.g.b.f.e.t`).
+- `--ei speed`: speed units, 0 = km/h, 1 = mph (the settings screen shows "km/h"/"mph").
+- The operator settings, as int extras, by game id:
+
+  | Game (id) | difficulty | car | rumble |
+  |---|---|---|---|
+  | Ridge Racer (111) | yes, default 4 | — | — |
+  | Ridge Racer 2 (112) | default 4 | default 1 | — |
+  | Rave Racer (115) | default 3 | default 1 | default 1 (on) |
+  | Ace Driver (113), Victory Lap (114) | default 1 | default 1 | default 1 (on) |
+
+  Defaults are `DIPUtils.d(int)` and the `getInt` defaults in `DIPUtils`. The stock launcher also sends `user_id` and `user_token` (its online account, for leaderboards); Grid Start doesn't.
+- **Value ranges are a best reading** of the settings row view (`c.a.i.c.c`): difficulty 1–8 for Ridge Racer, Ridge Racer 2 and Rave Racer, 1–4 for the Ace Drivers, and car type 1–4. Grid Start's settings page for each game uses these.
+- Returning: START + LIVE held for a second brings Grid Start back, and the game app is closed. "Arcade1Up Launcher" opens the stock launcher as before (brake on its home screen, or START + LIVE).
+- **Stock launcher carousel showing only Ridge Racer:** once, after a long uptime with many restarts, its game carousel held only Ridge Racer, so the wheel had nothing to move to. A reboot brought the other games back. Closing it on return wasn't the cause (checked with `am kill`).

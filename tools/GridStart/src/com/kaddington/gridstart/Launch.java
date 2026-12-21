@@ -20,8 +20,9 @@ import java.util.Iterator;
  *   "activity": "com.retroarch...RetroActivityFuture",  optional; ".Name" is relative to package.
  *                                                       Without it, the package's launch intent.
  *   "action": "...", "data": "...", "type": "...", "categories": ["..."],
- *   "extras": { "ROM": "${rom}", "speed": 2, "attract": false },
- *                                                       strings that come out empty are left out
+ *   "extras": { "ROM": "${rom}", "speed": 2, "attract": false, "car": "int:${car}" },
+ *                                                       strings that come out empty are left out;
+ *                                                       "int:<n>" is sent as an int (left out if empty)
  *   "flags": ["clear_task", "clear_top", "no_history", "exclude_from_recents", "no_animation"],
  *   "requires": ["${rom}"]                              files that must exist first
  * }
@@ -65,7 +66,11 @@ final class Launch {
                 else if (v instanceof Double) i.putExtra(k, ((Double) v).floatValue());
                 else {
                     String s = String.valueOf(v);
-                    if (!s.isEmpty()) i.putExtra(k, s);
+                    if (s.startsWith("int:")) {
+                        // A number filled in from a ${var}: an int extra, or none if it's empty.
+                        try { i.putExtra(k, Integer.parseInt(s.substring(4).trim())); }
+                        catch (NumberFormatException e) { /* empty or not a number: left out */ }
+                    } else if (!s.isEmpty()) i.putExtra(k, s);
                 }
             }
         }

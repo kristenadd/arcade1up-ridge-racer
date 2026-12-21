@@ -40,6 +40,20 @@ LAUNCHERS = {
         "extras": {"game": "${set}", "difficulty": "${difficulty}"},
         "flags": ["clear_task"],
     },
+    # The Ridge Racer cabinet's game app, started the way its stock launcher starts it
+    # (com.arcade's c.a.i.g.b.f.e.b): --es game <name> and the game's operator settings
+    # as int extras. A setting a game doesn't have is left empty, so it isn't sent.
+    "ridge": {
+        "package": "com.arcade1up.RidgeRacer_en",
+        "activity": "com.unity3d.player.UnityPlayerActivity",
+        "action": "android.intent.action.VIEW",
+        "extras": {"game": "${game}", "speed": "int:${speed}", "difficulty": "int:${difficulty}",
+                   "car": "int:${car}", "rumble": "int:${rumble}"},
+        "flags": ["clear_task"],
+        # Back to Grid Start with START + LIVE held; the game and the stock launcher close.
+        "return": {"packages": ["com.arcade1up.RidgeRacer_en"], "hold": ["START", "LIVE"],
+                   "hold_ms": 1000, "close": True},
+    },
     # Any installed app, by its launch intent: set ${package}.
     "app": {"package": "${package}"},
 }
@@ -67,9 +81,43 @@ def difficulty(values, default="normal"):
 
 SYSTEMS = {
     "Ridge Racer": {
-        "order": 1, "subtitle": "Namco System 22", "direct": True,
-        # The cabinet's own launcher, at the activity it starts from as HOME.
-        # clear_task: start it fresh each time rather than stacking another home screen.
+        "order": 1, "subtitle": "Namco System 22", "launcher": "ridge",
+        "vars": {"speed": "", "difficulty": "", "car": "", "rumble": ""},
+    },
+}
+
+# The stock launcher's operator settings for each game (DipSettingActivity), by its game
+# id: 111 RidgeRacer, 112 RidgeRacer2, 113 AceDriver, 114 AceDriverVictoryLap, 115 RaveRacer.
+# Values are what it sends; defaults are its own (DIPUtils).
+def ridge_opt(oid, label, default, values):
+    return {"id": oid, "label": label, "default": str(default),
+            "values": [{"label": l, "value": str(v)} for l, v in values]}
+
+RIDGE_SPEED = ridge_opt("speed", "Speed units", 0, [("km/h", 0), ("mph", 1)])
+def ridge_diff(default, top):
+    return ridge_opt("difficulty", "Difficulty", default, [(str(n), n) for n in range(1, top + 1)])
+RIDGE_CAR = ridge_opt("car", "Car type", 1, [(str(n), n) for n in range(1, 5)])
+RIDGE_RUMBLE = ridge_opt("rumble", "Wheel feedback", 1, [("On", 1), ("Off", 0)])
+
+RIDGE_GAMES = {
+    "Ridge Racer": {"title": "Ridge Racer", "subtitle": "Namco · 1993", "order": 1,
+                    "vars": {"game": "RidgeRacer"}, "options": [ridge_diff(4, 8), RIDGE_SPEED]},
+    "Ridge Racer 2": {"title": "Ridge Racer 2", "subtitle": "Namco · 1994", "order": 2,
+                      "vars": {"game": "RidgeRacer2"}, "options": [ridge_diff(4, 8), RIDGE_CAR, RIDGE_SPEED]},
+    "Rave Racer": {"title": "Rave Racer", "subtitle": "Namco · 1995", "order": 3,
+                   "vars": {"game": "RaveRacer"},
+                   "options": [ridge_diff(3, 8), RIDGE_CAR, RIDGE_RUMBLE, RIDGE_SPEED]},
+    "Ace Driver": {"title": "Ace Driver", "subtitle": "Namco · 1994", "order": 4,
+                   "vars": {"game": "AceDriver"},
+                   "options": [ridge_diff(1, 4), RIDGE_CAR, RIDGE_RUMBLE, RIDGE_SPEED]},
+    "Ace Driver Victory Lap": {"title": "Ace Driver: Victory Lap", "subtitle": "Namco · 1996", "order": 5,
+                               "vars": {"game": "AceDriverVictoryLap"},
+                               "options": [ridge_diff(1, 4), RIDGE_CAR, RIDGE_RUMBLE, RIDGE_SPEED]},
+    # The cabinet's own launcher, at the activity it starts from as HOME.
+    # clear_task: start it fresh each time rather than stacking another home screen.
+    "Arcade1Up Launcher": {
+        "title": "Arcade1Up Launcher", "subtitle": "The cabinet's own menu", "order": 6,
+        "launcher": "app", "vars": {"package": "com.arcade"},
         "launch": {"package": "com.arcade", "activity": "com.arcade.activity.legal.LegalActivity",
                    "flags": ["clear_task"],
                    # Grid Start's ReturnWatcher: how to get back from a launcher it can't change.
@@ -78,6 +126,9 @@ SYSTEMS = {
                               "brake_on": ["com.arcade/.activity.RacerGameHomeActivity"],
                               "close": True}},
     },
+}
+
+SYSTEMS_REST = {
     # "cabinet": "" = no cabinet image in the panel (the logo shows instead), and
     # make_content doesn't copy one.
     "Sega Model 2": {"order": 2, "subtitle": "Keisho", "launcher": "keisho", "cabinet": ""},
@@ -118,9 +169,11 @@ SYSTEMS = {
                    "flags": ["clear_task", "clear_top"]},
     },
 }
+SYSTEMS.update(SYSTEMS_REST)
 
 # Arcade games, by image name. "set" when the ROM set differs from the image name.
 GAMES = {
+    "Ridge Racer": RIDGE_GAMES,
     "Sega Model 2": {
         "daytona": {"title": "Daytona USA", "subtitle": "Sega · 1994", "order": 1, "options": [difficulty(KEISHO_DIFF)]},
         "srally": {"title": "Sega Rally Championship", "subtitle": "Sega · 1995", "order": 2,
