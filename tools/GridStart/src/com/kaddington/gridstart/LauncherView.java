@@ -125,8 +125,12 @@ final class LauncherView extends View {
 
         drawHeader(c, cfg, sys, games, sel, count);
         drawHero(c, sys, games, sel);
-        if (mode == MainActivity.MODE_OPTIONS) drawOptions(c, sys, sys.games.get(sel));
-        else drawPanel(c, sys, games ? sys.games.get(sel) : null);
+        Config.Game cur = games ? sys.games.get(sel) : null;
+        // A game with settings shows its settings page while you scroll through the games,
+        // as if gas had opened it; only gas makes a row active to change.
+        if (mode == MainActivity.MODE_OPTIONS) drawOptions(c, sys, cur, model.optionRow());
+        else if (cur != null && !cur.options.isEmpty()) drawOptions(c, sys, cur, -1);
+        else drawPanel(c, sys, cur);
         drawCarousel(c, cfg, sys, games, count);
         drawHints(c, mode, sys, games ? sys.games.get(sel) : null);
         String msg = model.message();
@@ -290,7 +294,8 @@ final class LauncherView extends View {
         }
     }
 
-    private void drawOptions(Canvas c, Config.GameSystem sys, Config.Game g) {
+    /** @param row the active row, or -1 for none (shown while scrolling through games) */
+    private void drawOptions(Canvas c, Config.GameSystem sys, Config.Game g, int row) {
         RectF box = new RectF(820, 110, 1240, 640);
         panelFrame(c, box);
         text.setTypeface(heavy);
@@ -302,7 +307,6 @@ final class LauncherView extends View {
         c.drawRect(box.left + 28, box.top + 68, box.left + 140, box.top + 72, p);
 
         Map<String, Integer> ch = model.choices(g);
-        int row = model.optionRow();
         float y = box.top + 110;
         for (int i = 0; i <= g.options.size(); i++) {
             boolean go = i == g.options.size();
