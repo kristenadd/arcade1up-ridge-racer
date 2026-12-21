@@ -114,6 +114,10 @@ RR2_CARS = ridge_opt("car", "Car type", 1, list(zip(
 # each keeps its number.
 RAVE_CARS = ridge_opt("car", "Car type", 1, list(zip(
     ["1 Blue", "2 Yellow", "3 Red", "4 Green", "5 Blue", "6 Yellow", "7 Red", "8 Green"], range(1, 9))))
+# The Ace Drivers' car types, named as the user listed them (Red 1 ... Green 2). The stock
+# settings screen only allows 1-4 for these games, so only the first four are offered.
+ACE_CAR_NAMES = ["Red 1", "Blue 1", "Yellow 1", "Green 1", "Red 2", "Blue 2", "Yellow 2", "Green 2"]
+ACE_CARS = ridge_opt("car", "Car type", 1, list(zip(ACE_CAR_NAMES[:4], range(1, 5))))
 RIDGE_RUMBLE = ridge_opt("rumble", "Wheel feedback", 1, [("On", 1), ("Off", 0)])
 
 RIDGE_GAMES = {
@@ -126,10 +130,10 @@ RIDGE_GAMES = {
                    "options": [ridge_diff(DIFF_RAVE), RAVE_CARS, RIDGE_RUMBLE, RIDGE_SPEED]},
     "Ace Driver": {"title": "Ace Driver", "subtitle": "Namco · 1994", "order": 4,
                    "vars": {"game": "AceDriver"},
-                   "options": [ridge_diff(DIFF_ACE), ridge_car(4), RIDGE_RUMBLE, RIDGE_SPEED]},
+                   "options": [ridge_diff(DIFF_ACE), ACE_CARS, RIDGE_RUMBLE, RIDGE_SPEED]},
     "Ace Driver Victory Lap": {"title": "Ace Driver: Victory Lap", "subtitle": "Namco · 1996", "order": 5,
                                "vars": {"game": "AceDriverVictoryLap"},
-                               "options": [ridge_diff(DIFF_ACE), ridge_car(4), RIDGE_RUMBLE, RIDGE_SPEED]},
+                               "options": [ridge_diff(DIFF_ACE), ACE_CARS, RIDGE_RUMBLE, RIDGE_SPEED]},
     # The cabinet's own launcher, at the activity it starts from as HOME.
     # clear_task: start it fresh each time rather than stacking another home screen.
     "Arcade1Up Launcher": {
