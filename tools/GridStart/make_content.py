@@ -115,9 +115,10 @@ RR2_CARS = ridge_opt("car", "Car type", 1, list(zip(
 RAVE_CARS = ridge_opt("car", "Car type", 1, list(zip(
     ["1 Blue", "2 Yellow", "3 Red", "4 Green", "5 Blue", "6 Yellow", "7 Red", "8 Green"], range(1, 9))))
 # The Ace Drivers' car types, named as the user listed them (Red 1 ... Green 2). The stock
-# settings screen only allows 1-4 for these games, so only the first four are offered.
+# settings screen only allows 1-4 for these games; 5-8 are offered too, at the user's
+# request, untested on the cabinet.
 ACE_CAR_NAMES = ["Red 1", "Blue 1", "Yellow 1", "Green 1", "Red 2", "Blue 2", "Yellow 2", "Green 2"]
-ACE_CARS = ridge_opt("car", "Car type", 1, list(zip(ACE_CAR_NAMES[:4], range(1, 5))))
+ACE_CARS = ridge_opt("car", "Car type", 1, list(zip(ACE_CAR_NAMES, range(1, 9))))
 RIDGE_RUMBLE = ridge_opt("rumble", "Wheel feedback", 1, [("On", 1), ("Off", 0)])
 
 RIDGE_GAMES = {
