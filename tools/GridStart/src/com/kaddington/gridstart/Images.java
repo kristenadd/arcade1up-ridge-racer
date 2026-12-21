@@ -56,19 +56,28 @@ final class Images {
             BitmapFactory.decodeFile(f.getAbsolutePath(), o);
             int big = Math.max(o.outWidth, o.outHeight);
             if (big <= 0) return null;
+            // inSampleSize skips pixels (PNG decodes aren't filtered), so it's only used to
+            // stay at least 4x the target; the rest is filtered halving, then one final
+            // filtered scale, which keeps thin lines in logos smooth.
             int sample = 1;
-            while (big / (sample * 2) >= maxDim) sample *= 2;
+            while (big / (sample * 2) >= maxDim * 4) sample *= 2;
             o = new BitmapFactory.Options();
             o.inSampleSize = sample;
             Bitmap b = BitmapFactory.decodeFile(f.getAbsolutePath(), o);
             if (b == null) return null;
+            while (Math.max(b.getWidth(), b.getHeight()) >= maxDim * 2) {
+                Bitmap c = Bitmap.createScaledBitmap(b, Math.max(1, b.getWidth() / 2), Math.max(1, b.getHeight() / 2), true);
+                if (c != b) b.recycle();
+                b = c;
+            }
             int w = b.getWidth(), h = b.getHeight(), m = Math.max(w, h);
-            if (m > maxDim * 1.3f) {
+            if (m > maxDim) {
                 float s = maxDim / (float) m;
                 Bitmap c = Bitmap.createScaledBitmap(b, Math.max(1, Math.round(w * s)), Math.max(1, Math.round(h * s)), true);
                 if (c != b) b.recycle();
                 b = c;
             }
+            b.setHasMipMap(true);   // smoother when drawn smaller (the carousel's outer tiles)
             return b;
         } catch (Throwable t) {
             return null;
