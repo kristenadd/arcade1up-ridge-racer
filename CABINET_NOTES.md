@@ -27,7 +27,7 @@ Section 0 is a porting guide: the hardware, what software can run on it, and mea
 
 - **32-bit ARM only.** `ro.product.cpu.abilist=armeabi-v7a,armeabi`; `abilist64` is empty, `ro.zygote=zygote32`, and the kernel reports `armv7l`. AArch64 code can't run at all, so build `armeabi-v7a` (A32/T32). Android's ART tunes for `cortex-a53`.
 - **Instruction set extensions** (`/proc/cpuinfo`): `neon vfpv3 vfpv4 vfpd32 idiva idivt lpae tls`, plus the ARMv8 extensions in AArch32: `aes pmull sha1 sha2 crc32`. NEON SIMD is available; hardware integer divide exists in both ARM and Thumb.
-- **Single-thread speed is the limit.** A Cortex-A53 is an in-order core, and at 1.834 GHz one core is roughly a 2014-era budget-phone core. An emulator whose main CPU loop needs more than one such core doesn't reach full speed. More threads only help if the work really splits, for example rendering on another thread or several CPUs emulated in parallel.
+- **Single-thread speed is the limit for any one thread.** A Cortex-A53 is an in-order core, and at 1.834 GHz one core is roughly a 2014-era budget-phone core. Any single thread that needs more than one such core falls behind. But splitting the work across all four cores, with the busy threads pinned to their own cores, goes a long way. That's how Keisho runs Model 1 and 2 at full speed without a recompiler (see "Measured performance").
 - **No big.LITTLE.** All four cores are the same speed, so it doesn't matter which core a thread lands on.
 - **JIT and dynamic recompilers work.** Apps may map executable memory. Flycast's SH4 dynarec and PCSX ReARMed's ARM dynarec both run, and RetroArch loads cores as executable files from its own data folder (`avc: granted { execute }` for `app_data_file`).
 - **No hardware performance counters or CPU frequency statistics** are readable without root (`cpufreq/stats` doesn't exist). For profiling use timing, `top -H`, or simpleperf if the build allows it.
@@ -99,13 +99,25 @@ Measured on the cabinet. "Full speed" means 63.6 fps with vsync on, or 60 fps wh
 | FBNeo: OutRunners, Rad Rally, Rad Mobile | Sega System 32 (NEC V60) | 36–56 | 96–100% |
 | MAME 2003-Plus: the same three | Sega System 32 | 30–53 | 100% |
 | Flycast (SH4 dynarec): Crazy Taxi | Sega Naomi | 37–52 | `Flycast-emu` thread at 100% |
+| **Keisho** (interpreter, tuned for this cabinet): Daytona USA, Sega Rally, Virtua Racing | Sega Model 2 and Model 1 | **full speed**. Unthrottled, Daytona runs about 80 fps; Sega Rally and Virtua Racing well above 60 (57.5 needed) | all four cores (see below) |
+| Keisho: INDY 500, Sega Touring Car Championship | Model 2B / 2C | **near full speed**. INDY 500 about 62 unthrottled in a race, slowest second 58. Over a 3-minute run, INDY 500 drops about 4 frames and STCC about 8, all in their heaviest scenes | all four cores |
 | FBNeo: Daytona USA | Sega Model 2 (interpreted) | about 30, half speed | 91% plus 3 helpers at about 28% |
 
 What this means for a port:
 - **One interpreted 68000-class CPU** plus sound fits comfortably in one core.
 - **Three 68000s or a V60** use a whole core and fall 5–40% short. Frame skip (FBNeo's "Auto") recovers speed by not drawing frames, since drawing is about half the work on these boards.
 - **Dynarecs:** a dynarec'd 33 MHz-class CPU (the PS1) fits easily. A dynarec'd 200 MHz SH4 (Naomi and Dreamcast) doesn't quite.
-- **Model 1, 2 and 3:** they need several hundred MHz of RISC CPU plus geometry DSPs. Interpreted on one A53 core they run at about half speed or worse. Getting there needs a recompiler for the main CPU and the DSPs, with that work spread across all four cores. The Keisho project is measuring this; its profiling data is in its own repository.
+- **Model 1 and Model 2 run at full speed with an interpreter. How you build the emulator matters more than the chip.**
+  - FBNeo's generic Model 2 driver manages about 30 fps. Keisho reaches full speed on the same four A53 cores, with no recompiler.
+  - Keisho's cabinet build gets there by spreading the work over all four cores:
+    - each frame is emulated while the GPU draws the previous one;
+    - the emulation thread and the GL thread each have a core of their own;
+    - sound, geometry and 2D composition run on worker threads;
+    - the busy-wait loops of the main CPU and DSPs are skipped.
+  - It's also compiled for the Cortex-A53 (`-mtune=cortex-a53`, Thumb-2) with profile-guided optimisation, which gains about 20%. Without that profile, Daytona drops from about 74 fps to 57, just under the 57.5 it needs.
+  - Details are in Keisho's `android/arcade1up/Arcade1Up.md` ("How it reaches full speed").
+  - The lesson for any heavy port: the single-thread limit above is a limit for **one thread**. An emulator that puts sound, geometry and drawing on their own threads, and pins its busiest threads to separate cores, can use the whole chip.
+  - Model 3 hasn't been tried.
 - **Memory** is the other hard limit. Keep a native port under about 300 MB.
 
 ---
