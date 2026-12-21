@@ -257,6 +257,9 @@ public class MainActivity extends Activity implements LauncherView.Model, Cabine
                 break;
             }
         }
+        // Remember where you are on every move, so a restart (an update, a reboot) comes
+        // back to the same system and game, not to the last one launched.
+        if (mode != MODE_OPTIONS) saveState();
         view.invalidate();
     }
 
