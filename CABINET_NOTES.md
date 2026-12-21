@@ -428,50 +428,46 @@ How it works:
 - Cores are installed from `http://buildbot.libretro.com/nightly/android/latest/armeabi-v7a/` (the default updater URL).
 
 **SD card:** 119 GB, FAT32 (`vfat`), mounted as portable storage at **`/storage/1A00-2B45`**.
-- It already holds the user's own files (`iso/`, `ps2/`, `tools/`, a webMAN installer). Leave those alone.
+- It may hold other files of your own. Leave anything outside `RetroArch/` and `Android/` alone.
 - Games go in **`/storage/1A00-2B45/RetroArch/roms/`**.
 - FAT32 can't hold files over 4 GB, which is fine for PS1 and arcade games.
 - Android doesn't let apps write to a portable SD card outside their own folder, so RetroArch's saves, states and BIOS stay in internal storage at `/storage/emulated/0/RetroArch/{saves,states,system}`.
 - Internal storage has about 1.3 GB free.
 
-## 7. The racing ROM collection (`~/Downloads/MameRacing`)
+## 7. Checking ROM sets, and FBNeo on Model 2
 
-The collection is 77 arcade ROM zips plus `medium_artwork/` (box art PNGs, `story` text, `video` MP4/AVI previews).
+**How sets are checked:** by CRC against each core's own DAT: FBNeo (libretro `master`) and MAME 2003-Plus (`metadata/mame2003-plus.xml`, which is cut off at the end and has to be parsed leniently). A set loads as-is only if every ROM in it, or in its parent or BIOS set, matches. The same game often needs a different set for each core. For example:
+- FBNeo's Rad Mobile and Rad Rally sets fail MAME 2003-Plus's check, and the reverse is also true.
+- Cruis'n USA/World, Hard Drivin', Race Drivin' and Off Road Challenge are only in MAME 2003-Plus.
+- RoadBlasters needs `atarisy1.zip` for FBNeo but loads as-is in MAME 2003-Plus.
+- FBNeo's Daytona USA needs the `model1io.zip` BIOS beside it.
 
-**Checked by CRC** against the official DATs: FBNeo (libretro `master`) and MAME 2003-Plus (`metadata/mame2003-plus.xml`; the copy in the repo is cut off at the end, so it was parsed leniently). The script is `scratchpad/checkroms.py`.
-
-**Copied to the cabinet:** the ROMs are in `/storage/1A00-2B45/RetroArch/roms/arcade/` (77 files, 367 MB). The 32-bit cores are in `/storage/emulated/0/Download/retroarch-cores/`. The cabinet has **no internet**, so the cores have to be installed from that folder in RetroArch: *Load Core → Install or Restore a Core*.
-
-**Which core loads which set, unmodified:**
-
-| Core | Games that load as-is |
-|---|---|
-| **FBNeo** (primary) | abcop, badlands, bigrun, blmbycar, buggyboy, buggyboyjr, chasehq, chqflag, cischeat, citycon, contcirc, crshrace, drifto94, driftout, enduror, f1lap, gprider, groundfx, gtmr2, gtmrusa, hangonjr, hotchase, hotrod, hydra, indyheat, nightstr, offroad, orunners, outrun, polepos, polepos2, rachero, radm, radr, rallybik, rallyx, roughrac, scross, shangon, slipstrm, smgp, spyhunt, spyhunt2, ssprint, superchs, topspeed, toutrun3, turbo, **vr** (Virtua Racing, Model 1), wecleman |
-| **MAME 2003-Plus** (for what FBNeo lacks) | crusnusa, crusnwld, harddriv, racedriv, offroadc, sprint1, sprint4, sprint8, hangon, madmotor, travrusa, roadblst, wrally, wrally2 (the last two are marked "preliminary") |
-| **Fixed** | **daytona** → FBNeo. Its 2 "missing" ROMs live in the `model1io.zip` BIOS. I copied that from `~/Projects/Ports/SegaModel123/Roms/` onto the SD card next to `daytona.zip`, and the pair checks OK against the FBNeo DAT. That folder also has about 80 more Model 1/2 sets that check OK for FBNeo. |
-| **Model 2 racers added** (FBNeo; each was checked complete on its own before copying) | srallyc (Sega Rally), stcc (Touring Car), indy500, manxtt, motoraid, overrev, sgt24h, waverunr, plus Daytona variants daytonase, daytonam, daytonagtx, daytonas, daytona93. **Deleted again on 2026-12-19** after Daytona measured at half speed; the originals are still in `~/Projects/Ports/SegaModel123/Roms/`. `daytona.zip` and `model1io.zip` were deleted from the SD card as well; Virtua Racing (`vr`) checks complete for FBNeo without `model1io.zip`. The SD card's `arcade/` folder now holds 76 files (the MameRacing sets minus `daytona`). |
-| **Neither, as-is** | finallap, suzuka8h (Namco System 2 shared ROMs `sys2c65c.bin`/`sys2mcpu.bin` missing) · pdrift (1 ROM missing) · overtop, ridhero (need the `neogeo.zip` BIOS) · excitebk (incomplete for MAME 2003-Plus, not in FBNeo) · coolridr, finalapr1, radikalb, sidebs, windheat, winrun (only current MAME has these, and most are heavy 3D boards) |
+**The cores have to be installed from a folder on the cabinet**, because it has no internet: push the `.so` files to `/storage/emulated/0/Download/retroarch-cores/`, then in RetroArch use *Load Core → Install or Restore a Core*.
 
 **Daytona USA (FBNeo, Model 2), measured 2026-12-19:** it was launched from ADB with `am start -n com.retroarch.ra32/com.retroarch.browser.retroactivity.RetroActivityFuture --es ROM <zip> --es LIBRETRO /data/user/0/com.retroarch.ra32/cores/fbneo_libretro_android.so --es CONFIGFILE <cfg>`.
 - It runs at about **30 fps, roughly half speed.** The emulation thread pegs one core at 91% (1.83 GHz), and three helper threads sit at about 28% each.
 - **Why:** FBNeo's Model 2 driver (`src/burn/drv/sega/d_model2.cpp`) **interprets** every chip: the i960 main CPU, the MB86233/MB86235/SHARC geometry DSPs, and the 68000/Z80/SCSP sound. Its only speed-up is a helper thread (`thready.h`). FBNeo's dynarec framework (`src/cpu/drc`) has just a MIPS3 front end and only x64 and IR-interpreter back ends, so there's **no JIT on ARM**.
-- **Verdict:** Model 2 isn't playable on this 32-bit Cortex-A53 with FBNeo, and frameskip can't help because the CPU emulation is the bottleneck. Model 1 (Virtua Racing) is likely also too heavy, but that's untested.
+- **Verdict:** Model 2 isn't playable on this 32-bit Cortex-A53 with FBNeo, and frameskip can't help because the CPU emulation is the bottleneck. Keisho, built for this cabinet, runs Model 1 and 2 at full speed instead (see §0).
 
-**Performance on the MT8168:** I haven't measured anything yet. Expect the 2D and sprite-scaler games (Sega OutRun/X/Y boards, Taito, Namco Pole Position) to be fine. The 3D titles need testing on the cabinet: vr (Model 1), the Cruis'n games, Hard/Race Drivin', and Off Road Challenge.
+## 8. Questions from the teardown, and their answers
 
-## 8. Open questions to answer on the cabinet
-1. Does `getevent -lp` list a joystick device for the wheel? If it does, the controls problem mostly goes away.
-2. What are the permissions on `/dev/umidokey3` and `/dev/uinput`?
-3. Is `com.fjtech.ComAssistant` installed, and can a third-party app bind its service?
-4. Is the micro-USB port ADB? Is ADB enabled by default?
-5. SoC/RAM (`/proc/cpuinfo`, `getprop ro.product.cpu.abilist`): arm64-capable or 32-bit only?
+These were open before ADB access. All but one have since been answered on the cabinet (details in §4 and §0).
+
+1. **Does `getevent -lp` list a joystick device for the wheel?** No. There are no analog axes anywhere. `umidokey2` gives only digital wheel left/right, and `robot` gives the buttons. The analog wheel and pedals exist only on `/dev/umidokey3`. *Answered.*
+2. **What are the permissions on `/dev/umidokey3` and `/dev/uinput`?**
+   - `/dev/umidokey3` and `/dev/umidokey` are `0777`. SELinux lets apps read them only from the `untrusted_app_25` domain, that is apps with targetSdk 25 or lower; the ADB shell is denied.
+   - `/dev/uinput` and `/dev/uhid` are writable by the ADB shell but not by apps, so no app can create a virtual gamepad.
+   - *Answered.*
+3. **Is `com.fjtech.ComAssistant` installed, and can a third-party app bind its service?** It's installed (`/product/priv-app/uartservice`), it starts itself at boot (`StartupReceiver`), and its `E3HWService` runs. Whether a third-party app may bind `ISendCommand`, for force feedback, is **still open**: nothing here has tried, and §2 still marks it *(verify)*. Never send it `A60FF5`, the MCU calibration write (§2).
+4. **Is the micro-USB port ADB? Is ADB enabled by default?** Yes, the micro-USB port is ADB, but it's off by default. Turn it on with a USB keyboard: Win+N → Settings gear → Build number ×7 → Developer options → USB debugging. *Answered.*
+5. **Is the SoC arm64-capable or 32-bit only?** The Cortex-A53 cores are ARMv8, but the kernel and userland are 32-bit only (`armeabi-v7a`, `armv7l`), with about 1 GB of RAM. *Answered* (§0).
 
 ## 9. Grid Start: a launcher of our own (`tools/GridStart`, 2026-12-20)
 
 A launcher laid out and driven like the stock one (carousel along the bottom, a panel on the right where the leaderboard sits; wheel to choose, gas to select, brake to go back), with its own look. It lists systems first, then a system's games, then a game's settings if it has any. [tools/GridStart/README.md](tools/GridStart/README.md) has the controls, the content folder and the JSON formats.
 
 - **Package** `com.kaddington.gridstart`, targetSdk 25, so it can read `/dev/umidokey3` and `/dev/umidokey` itself (it doesn't need the Wheel Bridge). Not a HOME app yet.
-- **Content** is built from `~/Downloads/RacingGames/Launcher` by `make_content.py` into `tools/GridStart/content/GridStart` (21 MB: 8 systems, 49 games). Each system has a `system.json`; each game has a sidecar `<game>.json` with its title, vars, launch overrides and options.
+- **Content** is built from an art folder (one subfolder per system) by `make_content.py` into `tools/GridStart/content/GridStart` (21 MB: 8 systems, 49 games). Each system has a `system.json`; each game has a sidecar `<game>.json` with its title, vars, launch overrides and options.
 - **Launching:** templates in `launcher.json`. `keisho` sends `--es game <set> --es difficulty <option>` (Keisho's cabinet interface in `Keisho/android/arcade1up/Arcade1Up.md`); `retroarch` sends ROM/LIBRETRO/CONFIGFILE; the Ridge Racer system starts `com.arcade/.activity.legal.LegalActivity` directly. A game whose `requires` file is missing names it and doesn't launch.
 - **Checked on an emulator only** (Pixel 9 AVD at 1280×960, density 213): every screen draws, choices and settings are remembered, the Keisho intent comes out as above, the missing-ROM check works. **Not installed on the cabinet:** Keisho is still being tested there.
 - **Expected gaps on the cabinet:** Naomi, Dreamcast and PlayStation have no ROMs or cores yet (Flycast, PCSX ReARMed), so those games show "Missing". Power Drift's set is incomplete. Whether the Keisho `requires` check can see Keisho's own `Android/data` folder is untested, so Keisho games have no `requires`.
@@ -479,8 +475,8 @@ A launcher laid out and driven like the stock one (carousel along the bottom, a 
 
 ## 10. ROMs, cores and tuning (2026-12-20)
 
-- **ROMs** come from `~/Downloads/RacingGames/RetroArchRoms` and sit on the SD card in `RetroArch/roms/{arcade,naomi,dreamcast,psx}`. The arcade folder was trimmed to the 13 sets in that folder; the rest are still in `~/Downloads/MameRacing.zip`. The new `pdrift.zip` passes both the FBNeo and MAME 2003-Plus DATs.
-- **BIOS** from `~/Downloads/RacingGames/Bios`: PS1 `scph*.bin` and `PSXONPSP660.bin` in `/storage/emulated/0/RetroArch/system/`, Flycast's set (`dc_boot.bin`, `naomi.zip` and the rest) in `system/dc/`.
+- **ROMs** sit on the SD card in `RetroArch/roms/{arcade,naomi,dreamcast,psx}`, plus `mame2003/` for sets that only MAME 2003-Plus accepts under a name FBNeo also uses.
+- **BIOS:** PS1 `scph*.bin` and `PSXONPSP660.bin` in `/storage/emulated/0/RetroArch/system/`, Flycast's set (`dc_boot.bin`, `naomi.zip` and the rest) in `system/dc/`.
 - **Cores added:** `flycast` and `pcsx_rearmed` (armeabi-v7a buildbot nightlies, in `downloads/cores-armeabi-v7a`), installed with Install or Restore a Core.
 - **Video pacing (`retroarch.cfg`):** `video_vsync = true`, `video_threaded = true`, `video_refresh_rate = 63.650005` (the panel's only mode), `audio_max_timing_skew = 0.07`. With vsync off, PS1 Ridge Racer showed 45–48 fps with 47 ms gaps; with this, a steady 63.6 fps. Games run about 6% fast. The old config is in the scratchpad as `retroarch.cfg.before-vsync`; check Out Run's audio, which is why vsync was turned off before.
 - **Flycast is CPU-bound:** Crazy Taxi (Naomi) runs 37–52 fps with the `Flycast-emu` thread at 100% of one core. `Flycast.opt` now has the DSP off, auto frame skip "some", no anisotropic filtering or mipmapping, per-strip alpha sorting. Underclocking the SH4 to 160 MHz didn't help and was reverted.
@@ -515,7 +511,7 @@ Without frame skip, only the two OutRun-board games reach full speed. The other 
 
 FBNeo `fbneo-frameskip-type = "Auto"` brings all four to 60–63.6 by not drawing some frames, but frame skip isn't wanted. All test option files were removed.
 
-The MAME 2003-Plus sets of Rad Mobile and Rad Rally (complete for that core, not for FBNeo) are in `/storage/1A00-2B45/RetroArch/roms/mame2003/`.
+The MAME 2003-Plus runs of Rad Mobile and Rad Rally used that core's own sets, which FBNeo can't use, so they were kept apart in `RetroArch/roms/mame2003/`.
 
 ## 13. Per-game control layouts (2026-12-20)
 

@@ -69,7 +69,7 @@ Every image in a system's folder other than logo, background and cabinet is a
 game. A sidecar is optional, and so is everything in it.
 
 `make_content.py <art folder> <out folder>` builds this folder from a folder of
-images like `~/Downloads/RacingGames/Launcher`: it copies the images, shrinks
+images laid out the same way (one subfolder per system): it copies the images, shrinks
 any over 1600 px, and writes the JSON files. It keeps existing JSON files
 unless given `--force`.
 
@@ -396,7 +396,7 @@ BIOS files go in internal storage. Android doesn't let RetroArch write outside
 its own folder on a portable SD card, so its system folder stays internal:
 
 ```bash
-B=~/Downloads/RacingGames/Bios
+B=/path/to/your/bios      # PS1 .bin files, and Flycast's files in dc/
 cab shell mkdir -p /storage/emulated/0/RetroArch/system/dc
 cab push $B/*.bin /storage/emulated/0/RetroArch/system/        # PS1: scph1001.bin, scph5500–5502.bin, …
 cab push $B/dc/. /storage/emulated/0/RetroArch/system/dc/      # Flycast: dc_boot.bin, naomi.zip, …
@@ -406,7 +406,7 @@ ROMs go on the SD card, one folder per system. The names must match what Grid
 Start expects (see "Content folder" above):
 
 ```bash
-L=~/Downloads/RacingGames/RetroArchRoms
+L=/path/to/your/roms      # with Arcade/, Naomi/, Dreamcast/ and PS1/ folders
 S=/storage/1A00-2B45/RetroArch/roms
 cab shell mkdir -p $S/arcade $S/naomi $S/dreamcast $S/psx
 cab push $L/Arcade/. $S/arcade/
@@ -432,7 +432,7 @@ are in `Keisho/android/arcade1up/Arcade1Up.md`. Grid Start starts it with
 
 ```bash
 tools/GridStart/build.sh
-python3 tools/GridStart/make_content.py ~/Downloads/RacingGames/Launcher tools/GridStart/content/GridStart
+python3 tools/GridStart/make_content.py /path/to/your/art tools/GridStart/content/GridStart
 ```
 
 - `build.sh` builds `tools/GridStart/GridStart.apk` with the SDK tools alone,
