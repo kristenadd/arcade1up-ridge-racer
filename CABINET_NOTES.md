@@ -502,6 +502,7 @@ Measured on the cabinet in each game's attract demo, with vsync on at 63.65 Hz, 
 | Turbo Out Run | Sega OutRun | 63.6, ~79% | — | FBNeo |
 | Power Drift | Y Board | 46–55, 100% | 57–61, 96% | **MAME 2003-Plus** |
 | OutRunners | System 32 | 40–41, 97% | 35–38 | FBNeo |
+| OutRunners (native recompiled port, `io.github.cheviman.outrunners`) | — | **full speed** | — | Grid Start launches the port (2026-12-21) |
 | Rad Rally | System 32 | 37–56, 97% | 31–53 (`roms/mame2003/radr.zip`) | FBNeo |
 | Rad Mobile | System 32 | 36–47, 97% | ~30 (`roms/mame2003/radm.zip`) | FBNeo |
 

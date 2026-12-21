@@ -217,7 +217,25 @@ GAMES = {
                                            "wheel_dpad": False}}},
         "radm": {"title": "Rad Mobile", "subtitle": "Sega · 1990", "order": 4},
         "radr": {"title": "Rad Rally", "subtitle": "Sega · 1991", "order": 5},
-        "orunners": {"title": "OutRunners", "subtitle": "Sega · 1992", "order": 6},
+        # OutRunners runs as a native recompiled port (its own app), at full speed;
+        # FBNeo only reached 40-41 fps.
+        "orunners": {"title": "OutRunners", "subtitle": "Sega · 1992 · native port", "order": 6,
+                     "logo": "orunners.png", "launcher": "app",
+                     "vars": {"package": "io.github.cheviman.outrunners"},
+                     "launch": {"activity": ".OutRunnersActivity",
+                                "extras": {"free_play": "${free_play}", "difficulty": "${difficulty}",
+                                           "time": "${time}"},
+                                "flags": ["clear_task"]},
+                     "options": [
+                         {"id": "free_play", "label": "Free play", "default": "1",
+                          "values": [{"label": "On", "value": "1"}, {"label": "Off", "value": "0"}]},
+                         {"id": "difficulty", "label": "Difficulty", "default": "4",
+                          "values": [{"label": {1: "1 (easiest)", 4: "4 (normal)", 8: "8 (hardest)"}.get(n, str(n)),
+                                      "value": str(n)} for n in range(1, 9)]},
+                         {"id": "time", "label": "Time limit", "default": "0",
+                          "values": [{"label": l, "value": v} for l, v in
+                                     [("-5 s", "-5"), ("-3 s", "-3"), ("Normal", "0"), ("+3 s", "3"), ("+5 s", "5")]]},
+                     ]},
     },
     "Cruisin' USA": {
         "crusnusa": {"title": "Cruis'n USA", "subtitle": "Midway · 1994", "order": 1},
