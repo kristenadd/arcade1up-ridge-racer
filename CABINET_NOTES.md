@@ -398,7 +398,7 @@ How it works:
   | LIVE | Select | coin | — |
   | START | Start | start | — |
   | LIVE + START | Start+Select | opens the RetroArch menu | closes the menu |
-  | START + VIEW | (not sent) | quits RetroArch if Grid Start launched the game, else closes the game to RetroArch's menu | — |
+  | LIVE + START, game launched by Grid Start | L3+R | quits RetroArch (`input_quit_gamepad_combo = "5"`) | — |
 
   - Shifter-down (L) does nothing in Out Run, since its gear is a single toggle on R.
   - This was unit-checked on the Mac with `buttonsFor()`/`wheelDirFor()`, including the hysteresis. **Confirmed on the cabinet: the wheel navigates menus, and the shifter changes gear in Out Run.**
@@ -527,8 +527,10 @@ The MAME 2003-Plus runs of Rad Mobile and Rad Rally used that core's own sets, w
 - **Crazy Taxi:** shift up = Up (Drive), shift down = Down (Reverse), no wheel D-pad.
 - The Flycast remap was removed; the PCSX-ReARMed remap now only sets the device type.
 
-## 14. START + VIEW exit, quieter startup (2026-12-20)
+## 14. LIVE + START exit, quieter startup, OutRun 2006 (2026-12-20)
 
-- **START + VIEW** leaves a game. The bridge sends a command to RetroArch's network command port (UDP 55355): `QUIT` when Grid Start launched the game, `CLOSE_CONTENT` otherwise. Grid Start says which with the `quit_on_exit` extra on the `com.kaddington.wheelbridge.LAYOUT` intent; it's true for a RetroArch launch spec with a `ROM` extra, and false for the RetroArch tile (which only opens the menu) and when Grid Start comes back to the front. The combo only acts while `GET_STATUS` reports a game. `QUIT` is sent twice, 250 ms apart, in case `quit_press_twice` asks for a confirming press.
+- **LIVE + START quits RetroArch for games Grid Start launched.** Grid Start sets `quit_on_exit` on the `com.kaddington.wheelbridge.LAYOUT` intent when it starts a RetroArch launch spec with a `ROM` extra; it's false for the RetroArch tile and when Grid Start comes back to the front. With it set, the bridge sends L3 + R while LIVE + START are held, instead of Start + Select, and RetroArch's quit combo (`input_quit_gamepad_combo = "5"`, L3 + R) exits. `quit_press_twice = "false"` so one press is enough. Without it, LIVE + START is still the menu combo.
+- **RetroArch's UDP command port doesn't answer here.** `network_cmd_enable = "true"` and port 55355 are set, but `GET_STATUS` and `VERSION` sent from the cabinet's shell get no reply, so the bridge's RetroArch status (`raState`) stays unknown. A first try that sent `QUIT`/`CLOSE_CONTENT` there did nothing. The gamepad combos work because RetroArch checks them on Network RetroPad input.
 - RetroArch notifications off: `notification_show_autoconfig`, `notification_show_autoconfig_fails`, `notification_show_remap_load`, `notification_show_config_override_load` (the "umidokey2 configured" and remap/override popups).
 - MAME 2003-Plus: `mame2003-plus_skip_disclaimer` and `mame2003-plus_skip_warnings` enabled, so the disclaimer and the "this game doesn't work properly" screens are skipped (`config/MAME 2003-Plus/MAME 2003-Plus.opt`).
+- **OutRun 2006: Coast 2 Coast** (the `org.outrun.android` port, `.OutRunActivity`) is a direct system after Out Run. Grid Start's ReturnWatcher brings Grid Start back when START + LIVE are held for a second while it's in front.

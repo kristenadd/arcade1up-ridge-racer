@@ -82,25 +82,34 @@ SYSTEMS = {
     "Sega Model 2": {"order": 2, "subtitle": "Keisho", "launcher": "keisho", "cabinet": ""},
     "Outrun": {"order": 3, "name": "Out Run", "subtitle": "FBNeo", "launcher": "retroarch", "cabinet_in_games": True,
                "vars": {"romdir": "${ra_roms}/arcade", "core": "fbneo"}},
-    "Cruisin' USA": {"order": 4, "name": "Cruis'n", "subtitle": "MAME 2003-Plus", "launcher": "retroarch",
+    # The OutRun 2006 Android port, started directly. Like Ridge Racer, Grid Start's
+    # ReturnWatcher brings it back when START + LIVE are held for a second.
+    "OutRun2006 Coast 2 Coast": {
+        "order": 4, "name": "OutRun 2006", "subtitle": "Coast 2 Coast", "direct": True,
+        "launch": {"package": "org.outrun.android", "activity": "org.outrun.android.OutRunActivity",
+                   "flags": ["clear_task"],
+                   "return": {"packages": ["org.outrun.android"],
+                              "hold": ["START", "LIVE"], "hold_ms": 1000}},
+    },
+    "Cruisin' USA": {"order": 5, "name": "Cruis'n", "subtitle": "MAME 2003-Plus", "launcher": "retroarch",
                      "vars": {"romdir": "${ra_roms}/arcade", "core": "mame2003_plus"}},
-    "Atari": {"order": 5, "subtitle": "FBNeo / MAME 2003-Plus", "launcher": "retroarch", "cabinet": "",
+    "Atari": {"order": 6, "subtitle": "FBNeo / MAME 2003-Plus", "launcher": "retroarch", "cabinet": "",
               "vars": {"romdir": "${ra_roms}/arcade", "core": "fbneo"}},
-    "Naomi": {"order": 6, "subtitle": "Flycast", "launcher": "retroarch",
+    "Naomi": {"order": 7, "subtitle": "Flycast", "launcher": "retroarch",
               "vars": {"romdir": "${ra_roms}/naomi", "core": "flycast"}},
-    "Dreamcast": {"order": 7, "subtitle": "Flycast", "launcher": "retroarch",
+    "Dreamcast": {"order": 8, "subtitle": "Flycast", "launcher": "retroarch",
                   "vars": {"romdir": "${ra_roms}/dreamcast", "core": "flycast", "ext": "chd"}},
     # Every PS1 game uses a neGcon (set by the PCSX-ReARMed remap's device type): twist and
     # I/II come from the analog sticks, so the bridge sends no digital gas or brake, the
     # shifter is neGcon A (shift up) and B (RetroPad X), and the wheel isn't a D-pad.
-    "Playstation": {"order": 8, "name": "PlayStation", "subtitle": "PCSX ReARMed", "launcher": "retroarch",
+    "Playstation": {"order": 9, "name": "PlayStation", "subtitle": "PCSX ReARMed", "launcher": "retroarch",
                     "vars": {"romdir": "${ra_roms}/psx", "core": "pcsx_rearmed", "ext": "chd"},
                     "launch": {"controls": {"name": "PS1 neGcon", "gas": [], "brake": [],
                                             "shift_up": ["A"], "shift_down": ["X"], "view": ["A"],
                                             "wheel_dpad": False}}},
     # RetroArch with no core or ROM opens its menu, using the cabinet's config.
     "Retroarch": {
-        "order": 9, "name": "RetroArch", "subtitle": "Menu", "direct": True,
+        "order": 10, "name": "RetroArch", "subtitle": "Menu", "direct": True,
         "launch": {"package": "com.retroarch.ra32",
                    "activity": "com.retroarch.browser.retroactivity.RetroActivityFuture",
                    "action": "android.intent.action.MAIN",

@@ -43,7 +43,7 @@ import java.nio.ByteOrder;
  *   gas   -> right stick Y up   (negative); past 25%: A (menu OK) + R2 (accelerate)
  *   brake -> right stick Y down (positive); past 25%: B (menu back) + L2 (brake)
  *   LIVE  -> Select (coin)      START -> Start     LIVE+START -> RetroArch menu combo
- *   START+VIEW -> leave the game: quit RetroArch if Grid Start launched it, else close to the menu
+ *   (when Grid Start launched the game, LIVE+START instead sends L3+R, RetroArch's quit combo)
  *   shifter up -> R (shift up)   shifter down -> L (shift down)   VIEW -> R
  *   wheel past 50% left/right -> D-pad Up/Down (menu navigation)
  *   (see buttonsFor() for how this changes if RetroArch's GET_STATUS is available)
@@ -83,7 +83,7 @@ public class BridgeService extends Service {
         if (intent != null && ACTION_LAYOUT.equals(intent.getAction())) {
             setLayout(intent.getStringExtra("layout"));
             quitOnExit = intent.getBooleanExtra("quit_on_exit", false);
-            Log.i(TAG, "START+VIEW: " + (quitOnExit ? "quit RetroArch" : "close game to the menu"));
+            Log.i(TAG, "LIVE+START: " + (quitOnExit ? "quit RetroArch" : "RetroArch menu"));
         }
         SharedPreferences p = getSharedPreferences("bridge", MODE_PRIVATE);
         port = p.getInt("port", 55400);
@@ -155,7 +155,9 @@ public class BridgeService extends Service {
 
     static volatile int rawButtons = -1, outButtons;
 
-    static final int RP_L = 10, RP_R = 11, RP_L2 = 12, RP_R2 = 13;
+    static final int RP_L = 10, RP_R = 11, RP_L2 = 12, RP_R2 = 13, RP_L3 = 14;
+    /** RetroArch's quit combo, input_quit_gamepad_combo = "5" (L3 + R). Nothing else sends L3. */
+    static final int QUIT_COMBO = 1 << RP_L3 | 1 << RP_R;
 
     /** RetroArch state from GET_STATUS: 0 = unknown (no reply), 1 = no game loaded, 2 = game loaded. */
     static final int ST_UNKNOWN = 0, ST_MENU = 1, ST_GAME = 2;
@@ -193,9 +195,11 @@ public class BridgeService extends Service {
     static final Layout DEFAULT_LAYOUT = new Layout();
     static volatile Layout gameLayout;       // null = no game layout set
     /**
-     * START + VIEW during a game: true (Grid Start launched the game) sends RetroArch QUIT,
-     * so it exits back to Grid Start; false (RetroArch opened on its own) sends
-     * CLOSE_CONTENT, back to RetroArch's menu.
+     * LIVE + START: true (Grid Start launched the game) sends L3 + R, RetroArch's quit
+     * combo, so it exits back to Grid Start; false (RetroArch opened on its own) sends
+     * Start + Select, RetroArch's menu combo. RetroArch 1.22.2 doesn't answer on its UDP
+     * command port here, so the combos are the way in: it checks them on Network
+     * RetroPad input, unlike hotkey binds.
      */
     static volatile boolean quitOnExit;
     static volatile boolean menuOpen;        // flipped by LIVE + START while a game layout is set
@@ -316,27 +320,6 @@ public class BridgeService extends Service {
         return axis <= -WHEEL_MENU_ON ? -1 : axis >= WHEEL_MENU_ON ? 1 : 0;
     }
 
-    /**
-     * QUIT goes through RetroArch's quit hotkey, which (quit_press_twice) needs a second
-     * press to confirm, so it's sent twice. CLOSE_CONTENT needs no confirmation.
-     */
-    private void exitGame(final boolean quit) {
-        menuOpen = false;
-        Log.i(TAG, "START+VIEW: " + (quit ? "QUIT" : "CLOSE_CONTENT"));
-        new Thread(() -> {
-            try (DatagramSocket s = new DatagramSocket()) {
-                InetAddress lo = InetAddress.getByName("127.0.0.1");
-                byte[] c = (quit ? "QUIT" : "CLOSE_CONTENT").getBytes();
-                for (int n = quit ? 2 : 1; n > 0; n--) {
-                    s.send(new DatagramPacket(c, c.length, lo, 55355));
-                    if (n > 1) Thread.sleep(250);
-                }
-            } catch (Throwable t) {
-                Log.w(TAG, "exit command", t);
-            }
-        }, "wheelbridge-exit").start();
-    }
-
     /** Polls RetroArch's network command interface (UDP 55355) for GET_STATUS. */
     private void statusLoop() {
         byte[] buf = new byte[1024];
@@ -387,7 +370,7 @@ public class BridgeService extends Service {
         byte[] in = new byte[8], kin = new byte[8];
         ByteBuffer msg = ByteBuffer.allocate(MSG_SIZE).order(ByteOrder.LITTLE_ENDIAN);
         int[] want = new int[FIELDS], held = new int[FIELDS];   // held = what RetroArch has
-        boolean gasOn = false, brakeOn = false, wheelNext = true, comboHeld = false, exitHeld = false;
+        boolean gasOn = false, brakeOn = false, wheelNext = true, comboHeld = false;
         int wheelDir = 0;
         int refresh = 0;
         long lastSlot = 0, lastRefresh = 0, lastFloorSave = System.currentTimeMillis(), lastLog = 0;
@@ -419,19 +402,17 @@ public class BridgeService extends Service {
                     // LIVE + START opens and closes RetroArch's menu; while it's open the
                     // default layout applies, so the wheel can move through it.
                     boolean combo = (raw & (RAW_LIVE | RAW_START)) == (RAW_LIVE | RAW_START);
-                    if (combo && !comboHeld && gameLayout != null) {
+                    if (combo && !comboHeld && gameLayout != null && !quitOnExit) {
                         menuOpen = !menuOpen;
                         Log.i(TAG, "menu " + (menuOpen ? "open: default layout" : "closed: " + gameLayout.name));
                     }
+                    if (combo && !comboHeld && quitOnExit) Log.i(TAG, "LIVE+START: quit combo");
                     comboHeld = combo;
-                    // START + VIEW leaves the game. Neither button reaches the game meanwhile.
-                    boolean exit = (raw & (RAW_START | RAW_VIEW)) == (RAW_START | RAW_VIEW);
-                    if (exit && !exitHeld && raState == ST_GAME) exitGame(quitOnExit);
-                    exitHeld = exit;
-                    if (exit) raw &= ~(RAW_START | RAW_VIEW);
                     Layout lay = activeLayout();
                     int btn = lay == DEFAULT_LAYOUT ? buttonsFor(raw, gasOn, brakeOn, wheelDir, raState)
                             : buttonsFor(raw, gasOn, brakeOn, wheelDir, lay);
+                    // Only the quit combo while it's held: Start + Select would open the menu.
+                    if (combo && quitOnExit) btn = QUIT_COMBO;
                     for (int id = 0; id < 16; id++) want[id] = (btn >> id) & 1;
                     want[F_WHEEL] = wAxis;
                     want[F_PEDALS] = lay.pedalStick ? clamp(Math.round((br - g) * 32767)) : 0;

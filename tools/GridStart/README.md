@@ -214,11 +214,11 @@ Start comes back to the front, it resets the bridge to the default.
   so the wheel can move through it. Close the menu with LIVE + START again; if
   you close it with "Resume" instead, the bridge doesn't notice until the next
   LIVE + START.
-- START + VIEW leaves the game. If Grid Start launched it (a RetroArch launch
-  spec with a `ROM` extra), the bridge sends RetroArch `QUIT` and you land back
-  in Grid Start. If RetroArch was opened on its own (the RetroArch tile) and you
-  loaded a game from its menu, it sends `CLOSE_CONTENT` and you go back to
-  RetroArch's menu. Neither button reaches the game while both are held.
+- When Grid Start launched the game in RetroArch (a launch spec with a `ROM`
+  extra), LIVE + START quits RetroArch back to Grid Start instead: the bridge
+  sends L3 + R, RetroArch's quit combo (`input_quit_gamepad_combo = "5"`), and
+  not Start + Select. When RetroArch was opened on its own (the RetroArch tile),
+  LIVE + START opens RetroArch's menu as usual.
 
 | Where | Layout | Why |
 |---|---|---|
@@ -331,8 +331,8 @@ cab shell am start -n com.kaddington.wheelbridge/.MainActivity
 
 Its mapping is in `CABINET_NOTES.md` §5:
 - wheel = left stick X, gas and brake = right stick Y;
-- LIVE = Select, START = Start, LIVE + START = RetroArch menu,
-  START + VIEW = leave the game (see "Per-game controls");
+- LIVE = Select, START = Start, LIVE + START = RetroArch menu, or quit back to Grid Start for a
+  game Grid Start launched (see "Per-game controls");
 - shifter = R/L;
 - the wheel past half-lock = D-pad Up/Down, for RetroArch's menus.
 

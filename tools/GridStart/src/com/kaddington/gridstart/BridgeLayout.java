@@ -28,8 +28,8 @@ final class BridgeLayout {
     static void send(Context ctx, JSONObject controls) { send(ctx, controls, false); }
 
     /**
-     * @param quit true when Grid Start is starting a game in RetroArch: START + VIEW then
-     *             quits RetroArch (back to Grid Start) instead of closing the game to its menu
+     * @param quit true when Grid Start is starting a game in RetroArch: LIVE + START then
+     *             quits RetroArch (back to Grid Start) instead of opening its menu
      */
     static void send(Context ctx, JSONObject controls, boolean quit) {
         Intent i = new Intent(ACTION).setComponent(BRIDGE);
