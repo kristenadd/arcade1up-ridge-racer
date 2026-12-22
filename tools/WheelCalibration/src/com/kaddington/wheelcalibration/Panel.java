@@ -11,8 +11,10 @@ final class Panel extends View {
     static final int BG = 0xFF070B18, BOX = 0xFF111A33, LINE = 0xFF24304F, ACCENT = 0xFF35D2FF, HILITE = 0xFFFFB627,
             TEXT = 0xFFF2F5FF, DIM = 0xFF8A93B5, WARN = 0xFFFF5A4E, GOOD = 0xFF4ADE80, RED = 0xFFFF6B5E;
     static final float CX = 370, CY = 372, LOCK = Scale.LOCK;
-    // The shifter's raw bits are the opposite way round from their names: pushing the lever
-    // down sets SHIFT_UP's bit and up sets SHIFT_DOWN's. Map each label to what the lever does.
+    // This cabinet's shifter gate is inverted: you push the lever DOWN to shift up and UP to
+    // shift down. The raw bits are named by lever direction (SHIFT_UP = lever up), so to label
+    // each box by the gear action, "SHIFT UP" reads the lever-down bit (SHIFT_DOWN) and
+    // "SHIFT DOWN" reads the lever-up bit (SHIFT_UP).
     static final String[] BUTTON = {"START", "VIEW", "LIVE", "SHIFT DOWN", "SHIFT UP"};
     static final int[] BIT = {Buttons.START, Buttons.VIEW, Buttons.LIVE, Buttons.SHIFT_UP, Buttons.SHIFT_DOWN};
 
