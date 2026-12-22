@@ -11,8 +11,10 @@ final class Panel extends View {
     static final int BG = 0xFF070B18, BOX = 0xFF111A33, LINE = 0xFF24304F, ACCENT = 0xFF35D2FF, HILITE = 0xFFFFB627,
             TEXT = 0xFFF2F5FF, DIM = 0xFF8A93B5, WARN = 0xFFFF5A4E, GOOD = 0xFF4ADE80, RED = 0xFFFF6B5E;
     static final float CX = 370, CY = 372, LOCK = Scale.LOCK;
+    // The shifter's raw bits are the opposite way round from their names: pushing the lever
+    // down sets SHIFT_UP's bit and up sets SHIFT_DOWN's. Map each label to what the lever does.
     static final String[] BUTTON = {"START", "VIEW", "LIVE", "SHIFT DOWN", "SHIFT UP"};
-    static final int[] BIT = {Buttons.START, Buttons.VIEW, Buttons.LIVE, Buttons.SHIFT_DOWN, Buttons.SHIFT_UP};
+    static final int[] BIT = {Buttons.START, Buttons.VIEW, Buttons.LIVE, Buttons.SHIFT_UP, Buttons.SHIFT_DOWN};
 
     private final MainActivity m;
     private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
