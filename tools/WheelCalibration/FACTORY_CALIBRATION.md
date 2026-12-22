@@ -120,8 +120,8 @@ to RetroArch), not just one app.
 - The calibration screen (`com.test.ridge.RidgeCalibrationWheelActivity`) is **not
   exported**, so another app can't launch it. The stock launcher opens it from its settings,
   and holding **START + LIVE** on the launcher's legal screen (~2 s at start-up) also opens
-  it (`LegalActivity.o0`). Grid Start's **Settings → Factory Calibration** tile starts the
-  launcher for this; come back with **VIEW + LIVE**.
+  it (`LegalActivity.o0`). Reach the launcher through Grid Start's **Settings → Arcade1Up
+  Launcher** tile.
 
 ## What this means for our own tool
 

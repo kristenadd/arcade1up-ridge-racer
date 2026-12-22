@@ -184,11 +184,10 @@ Variables, lowest priority first:
 
 The **Settings** system holds what isn't a game: RetroArch's menu, the cabinet's
 own launcher (`com.arcade/.activity.legal.LegalActivity`, the activity it starts
-from as HOME, with `clear_task` so each launch starts it fresh), Wheel Test
-(`tools/WheelCalibration`) and Factory Calibration. The last one starts
-the cabinet's launcher too: hold START + LIVE while its legal screen is up (about
-2 seconds) to open the stock calibration, and VIEW + LIVE to come back.
-Finishing the calibration saves it to the wheel's controller.
+from as HOME, with `clear_task` so each launch starts it fresh) and Wheel and
+Pedal Test (`tools/WheelCalibration`). The stock wheel calibration lives inside
+the Arcade1Up Launcher (its settings, or hold START + LIVE on the legal screen at
+start-up).
 
 ### Per-game controls (`controls`)
 
@@ -501,7 +500,7 @@ each start themselves.
 | Out Run | steering, pedals and VIEW gear shift work, and LIVE + START opens RetroArch's menu |
 | A PlayStation game | neGcon steering and analog pedals, shifter on A/B |
 | Settings > RetroArch | RetroArch's menu, driven by the wheel and pedals |
-| Settings > Wheel Test | the wheel in degrees, the pedals in percent and every button, live; START + LIVE held for a second comes back |
+| Settings > Wheel and Pedal Test | the wheel in degrees, the pedals in percent and every button, live; START + LIVE held for a second comes back |
 
 Known limits:
 - **Naomi and Dreamcast:** Flycast is held back by the CPU on this chip. Crazy

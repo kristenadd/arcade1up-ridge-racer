@@ -184,9 +184,6 @@ MOVED = {("Retroarch", "logo"): ("Settings", "RetroArch"),
 # Art folders that aren't a system any more, only a source for MOVED.
 NOT_SYSTEMS = {"Retroarch"}
 
-# Items that are listed even without an image in the art folder; Grid Start shows the title.
-NO_ART_NEEDED = {("Settings", "Factory Calibration")}
-
 # Logos drawn on white or a painted-on checkerboard rather than a transparent background. The
 # background is cleared from the image's edges and from these points (fractions of its size),
 # which are the holes the edges don't reach. The third value is the outline's grey level.
@@ -320,23 +317,11 @@ GAMES = {
         # tools/WheelCalibration: a live test of the wheel (degrees), pedals (percent) and buttons.
         # It exits on START + LIVE itself; the return block is the backup.
         "wheel test": {
-            "title": "Wheel Test", "subtitle": "Wheel, pedals and buttons", "order": 3,
+            "title": "Wheel and Pedal Test", "subtitle": "Wheel, pedals and buttons", "order": 3,
             "launch": {"package": "com.kaddington.wheelcalibration", "activity": ".MainActivity",
                        "flags": ["clear_task"],
                        "return": {"packages": ["com.kaddington.wheelcalibration"],
                                   "hold": ["START", "LIVE"], "hold_ms": 1500, "close": True}}},
-        # The stock calibration screen. Other apps can't open it, but the stock launcher does
-        # when START + LIVE are held on its legal screen (about 2 s), so coming back is
-        # VIEW + LIVE here. It's the real calibration: finishing it saves to the wheel.
-        "Factory Calibration": {
-            "title": "Factory Calibration", "order": 4,
-            "subtitle": "At the legal screen, hold START + LIVE · Exit: VIEW + LIVE",
-            "launch": {"package": "com.arcade", "activity": "com.arcade.activity.legal.LegalActivity",
-                       "flags": ["clear_task"],
-                       "return": {"packages": ["com.arcade", "com.arcade1up.RidgeRacer_en"],
-                                  "hold": ["VIEW", "LIVE"], "hold_ms": 1000,
-                                  "brake_on": ["com.arcade/.activity.RacerGameHomeActivity"],
-                                  "close": True}}},
     },
     "Cruisin' USA": {
         "crusnusa": {"title": "Cruis'n USA", "subtitle": "Midway · 1994", "order": 1,
@@ -498,10 +483,6 @@ def main():
             game.setdefault("logo", fn)
             write_json(os.path.join(odir, stem + ".json"), game, force)
             n += 1
-        for stem, game in known.items():
-            if (sysname, stem) in NO_ART_NEEDED and not os.path.exists(os.path.join(odir, stem + ".json")):
-                write_json(os.path.join(odir, stem + ".json"), game, force)
-                n += 1
         print(f"{sysname}: {n} games" + (" (starts directly)" if meta.get("direct") else ""))
 
 
