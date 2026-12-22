@@ -511,6 +511,28 @@ Without frame skip, only the two OutRun-board games reach full speed. The other 
 - MAME 2003-Plus at 22 kHz;
 - Power Drift with vsync off, which recovers the 6% from the 63.65 Hz panel: RetroArch's counter still showed ~56 fps while racing.
 
+**Power Drift quick tests (2026-12-21, MAME 2003-Plus, attract demo, 6 × 2.5 s SurfaceFlinger samples):**
+
+| Change | fps |
+|---|---|
+| Baseline | ~60, main thread 100% |
+| Sound off (RetroArch audio off, 8 kHz, sound Z80 at 25%) | ~61 |
+| Sub-CPUs X and Y at 75% | 58–60 |
+| All three 68000s at 75% | 60–62 |
+| **All three 68000s at 50%** | **63.6 steady** |
+
+Sound costs little. At 50% (`mame2003-plus_pdrift_cpu_clock_scale`, `_2`, `_3`) the game was flickery and broken in a real race: the CPUs need more than half their clock, so the frame rate only rose because work was being dropped. The clocks are back at 100%. Underclocking isn't a way to full speed; what's left is a faster 68000 core (Cyclone) or drawing on a second core.
+
+**FBNeo with Cyclone (2026-12-21):** the installed FBNeo core already includes Cyclone, the ARM-assembly 68000 core, behind the core option `fbneo-cyclone` (off by default). Power Drift on FBNeo, measured the same way: Cyclone off 48–59 fps, main thread ~97%. With Cyclone on, Power Drift never starts: a black screen with the main thread at 100%. The option is back to `disabled`.
+
+**Threaded drawing in MAME 2003-Plus (2026-12-21):** Power Drift now uses a custom build, `mame2003_plus_mt_libretro_android.so`. It isn't in this repo; without it, set Power Drift's `core` back to `mame2003_plus`.
+- The change is in the Y Board driver (`src/drivers/segaybd.c`). The sprite layer and the rotation pass are each split into 8 bands, drawn by the main thread and three helpers. The 16B sprite pass stays on the main thread because it writes to sprite RAM as it draws.
+- Attract demo: 63.6 fps, drawing 2.7–3.4 ms per frame, against 56–63 fps and 4.9–7.3 ms on one core.
+- In a race: drawing 3.7–4.8 ms and 15.5–18.1 ms per frame. Full speed at 63.6 fps needs 15.7 ms, so the sound broke up.
+- Keeping the helpers spinning between passes made it slower. Drawing the sprites early isn't possible, because the game writes sprite RAM until the end of every frame.
+- `config/MAME 2003-Plus/pdrift.cfg` turns vsync off and sets the refresh rate to 60 for this game, so a frame has 16.7 ms. Vsync off alone still ran at 63.6 fps. Whether this clears up the sound in a race is not confirmed yet.
+- Installing a custom core: Android won't let RetroArch load one from shared storage or `/data/local/tmp`. Put it in RetroArch's `downloads` folder and use Load Core > Install or Restore a Core.
+
 FBNeo `fbneo-frameskip-type = "Auto"` brings all four to 60–63.6 by not drawing some frames, but frame skip isn't wanted. All test option files were removed.
 
 The MAME 2003-Plus runs of Rad Mobile and Rad Rally used that core's own sets, which FBNeo can't use, so they were kept apart in `RetroArch/roms/mame2003/`.
@@ -539,7 +561,7 @@ The MAME 2003-Plus runs of Rad Mobile and Rad Rally used that core's own sets, w
 
 ## 15. The Ridge Racer games started directly (2026-12-20)
 
-The Ridge Racer system in Grid Start lists the five games plus the stock launcher, in this order: Ridge Racer, Ridge Racer 2, Rave Racer, Ace Driver, Ace Driver: Victory Lap, Arcade1Up Launcher. Each game starts the way the stock launcher starts it (`com.arcade`, `c.a.i.g.b.f.e.b`):
+The Ridge Racer system in Grid Start lists the five games, in this order: Ridge Racer, Ridge Racer 2, Rave Racer, Ace Driver, Ace Driver: Victory Lap. The stock launcher is a system of its own, "Arcade1Up Launcher", at the end of the list. Each game starts the way the stock launcher starts it (`com.arcade`, `c.a.i.g.b.f.e.b`):
 
 - `com.arcade1up.RidgeRacer_en/com.unity3d.player.UnityPlayerActivity`, action `VIEW`, `FLAG_ACTIVITY_NEW_TASK`.
 - `--es game` `RidgeRacer`, `RidgeRacer2`, `AceDriver`, `AceDriverVictoryLap` or `RaveRacer`. These are game ids 111–115 in that order (`c.a.i.g.b.f.e.t`).

@@ -255,10 +255,10 @@ and brings Grid Start back. It stops when Grid Start is in front again.
   out of a settings screen doesn't count.
 - `close`: once Grid Start is back in front, end the `packages`' processes
   (`killBackgroundProcesses`, which works on background apps, system apps
-  included). Ridge Racer uses it so neither the stock launcher nor the game
+  included). The stock launcher and Ridge Racer use it so neither the stock launcher nor the game
   stays in memory.
 
-On Ridge Racer, brake on the stock home screen or START + LIVE held for a second
+On the stock launcher, brake on its home screen or START + LIVE held for a second
 returns. The stock settings screens are separate activities, so brake still
 backs out of them; only the account pop-ups (login, verification code, log
 out) sit on the home screen itself, so brake there also returns.
@@ -493,7 +493,7 @@ each start themselves.
 | Try | Expect |
 |---|---|
 | Wheel, gas and brake in Grid Start | the carousel moves, systems open, brake goes back, with sounds |
-| Ridge Racer tile | the stock launcher starts; brake on its home screen, or holding START + LIVE for a second, comes back |
+| Arcade1Up Launcher tile | the stock launcher starts; brake on its home screen, or holding START + LIVE for a second, comes back |
 | Out Run | steering, pedals and VIEW gear shift work, and LIVE + START opens RetroArch's menu |
 | A PlayStation game | neGcon steering and analog pedals, shifter on A/B |
 | RetroArch tile | RetroArch's menu, driven by the wheel and pedals |

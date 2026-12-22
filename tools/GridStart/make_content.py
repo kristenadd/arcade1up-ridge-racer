@@ -132,19 +132,6 @@ RIDGE_GAMES = {
     "Ace Driver Victory Lap": {"title": "Ace Driver: Victory Lap", "subtitle": "Namco · 1996", "order": 5,
                                "vars": {"game": "AceDriverVictoryLap"},
                                "options": [ridge_diff(DIFF_ACE), ACE_CARS, RIDGE_RUMBLE, RIDGE_SPEED]},
-    # The cabinet's own launcher, at the activity it starts from as HOME.
-    # clear_task: start it fresh each time rather than stacking another home screen.
-    "Arcade1Up Launcher": {
-        "title": "Arcade1Up Launcher", "subtitle": "The cabinet's own menu", "order": 6,
-        "launcher": "app", "vars": {"package": "com.arcade"},
-        "launch": {"package": "com.arcade", "activity": "com.arcade.activity.legal.LegalActivity",
-                   "flags": ["clear_task"],
-                   # Grid Start's ReturnWatcher: how to get back from a launcher it can't change.
-                   "return": {"packages": ["com.arcade", "com.arcade1up.RidgeRacer_en"],
-                              "hold": ["START", "LIVE"], "hold_ms": 1000,
-                              "brake_on": ["com.arcade/.activity.RacerGameHomeActivity"],
-                              "close": True}},
-    },
 }
 
 SYSTEMS_REST = {
@@ -191,8 +178,24 @@ SYSTEMS_REST = {
                    "extras": {"CONFIGFILE": "${ra_config}"},
                    "flags": ["clear_task", "clear_top"]},
     },
+    # The cabinet's own launcher, at the activity it starts from as HOME.
+    # clear_task: start it fresh each time rather than stacking another home screen.
+    "Arcade1Up Launcher": {
+        "order": 11, "subtitle": "The cabinet's own menu", "direct": True,
+        "launch": {"package": "com.arcade", "activity": "com.arcade.activity.legal.LegalActivity",
+                   "flags": ["clear_task"],
+                   # Grid Start's ReturnWatcher: how to get back from a launcher it can't change.
+                   "return": {"packages": ["com.arcade", "com.arcade1up.RidgeRacer_en"],
+                              "hold": ["START", "LIVE"], "hold_ms": 1000,
+                              "brake_on": ["com.arcade/.activity.RacerGameHomeActivity"],
+                              "close": True}},
+    },
 }
 SYSTEMS.update(SYSTEMS_REST)
+
+# Images in one system's art folder that are a system of their own: the image becomes that
+# system's logo, over the folder's background. A folder with the system's name wins.
+OWN_SYSTEM = {("Ridge Racer", "Arcade1Up Launcher"): "Arcade1Up Launcher"}
 
 # The V-Unit games' operator settings: difficulty as in their service menus (0-9, Off Road Challenge
 # 0-10), each with its own factory value.
@@ -222,11 +225,29 @@ GAMES = {
         "toutrun3": {"title": "Turbo Out Run", "subtitle": "Sega · 1989", "order": 2},
         # MAME 2003-Plus reads Power Drift's pedals as R (Pedal 1) and L (Pedal 2), on/off,
         # and its gear as a toggle on B; the Wheel Bridge sends them there for this game.
-        "pdrift": {"title": "Power Drift", "subtitle": "Sega · 1988", "order": 3, "vars": {"core": "mame2003_plus"},
+        # mame2003_plus_mt: MAME 2003-Plus with the Y Board drawing split across all four
+        # cores (see CABINET_NOTES §12), installed via RetroArch's "Install or Restore a Core".
+        "pdrift": {"title": "Power Drift", "subtitle": "Sega · 1988", "order": 3, "vars": {"core": "mame2003_plus_mt"},
                    "launch": {"controls": {"name": "Power Drift (MAME)", "gas": ["R"], "brake": ["L"],
                                            "shift_up": ["B"], "shift_down": ["B"], "view": ["B"],
                                            "wheel_dpad": False}}},
-        "radm": {"title": "Rad Mobile", "subtitle": "Sega · 1990", "order": 4},
+        # Rad Mobile runs as a native port (its own app).
+        "radm": {"title": "Rad Mobile", "subtitle": "Sega · 1990 · native port", "order": 4,
+                 "logo": "radm.png", "launcher": "app",
+                 "vars": {"package": "io.github.radmobile"},
+                 "launch": {"activity": ".RadMobileActivity",
+                            "extras": {"region": "${region}", "free_play": "${free_play}",
+                                       "difficulty": "${difficulty}"},
+                            "flags": ["clear_task"]},
+                 "options": [
+                     {"id": "region", "label": "Version", "default": "world",
+                      "values": [{"label": "World (km/h)", "value": "world"}, {"label": "US (mph)", "value": "us"}]},
+                     {"id": "free_play", "label": "Free play", "default": "1",
+                      "values": [{"label": "On", "value": "1"}, {"label": "Off", "value": "0"}]},
+                     {"id": "difficulty", "label": "Difficulty", "default": "8",
+                      "values": [{"label": {4: "4 (easiest)", 8: "8 (normal)", 12: "12 (hardest)"}.get(n, str(n)),
+                                  "value": str(n)} for n in range(4, 13)]},
+                 ]},
         "radr": {"title": "Rad Rally", "subtitle": "Sega · 1991", "order": 5},
         # OutRunners runs as a native recompiled port (its own app), at full speed;
         # FBNeo only reached 40-41 fps.
@@ -235,14 +256,17 @@ GAMES = {
                      "vars": {"package": "io.github.cheviman.outrunners"},
                      "launch": {"activity": ".OutRunnersActivity",
                                 "extras": {"free_play": "${free_play}", "difficulty": "${difficulty}",
-                                           "time": "${time}"},
+                                           "time": "${time}", "region": "${region}"},
                                 "flags": ["clear_task"]},
                      "options": [
+                         {"id": "region", "label": "Region", "default": "world",
+                          "values": [{"label": "World (km/h)", "value": "world"}, {"label": "USA (mph)", "value": "usa"},
+                                     {"label": "Japan", "value": "japan"}]},
                          {"id": "free_play", "label": "Free play", "default": "1",
                           "values": [{"label": "On", "value": "1"}, {"label": "Off", "value": "0"}]},
                          {"id": "difficulty", "label": "Difficulty", "default": "4",
-                          "values": [{"label": {1: "1 (easiest)", 4: "4 (normal)", 8: "8 (hardest)"}.get(n, str(n)),
-                                      "value": str(n)} for n in range(1, 9)]},
+                          "values": [{"label": name, "value": str(n)} for n, name in enumerate(
+                              ["Easiest", "Easier", "Easy", "Normal", "Hard", "Harder", "Very Hard", "Hardest"], 1)]},
                          {"id": "time", "label": "Time limit", "default": "0",
                           "values": [{"label": l, "value": v} for l, v in
                                      [("-5 s", "-5"), ("-3 s", "-3"), ("Normal", "0"), ("+3 s", "3"), ("+5 s", "5")]]},
@@ -328,6 +352,17 @@ def main():
                 continue
             if stem == "cabinet" and meta.get("cabinet") == "":
                 continue   # this system shows no cabinet
+            own = OWN_SYSTEM.get((sysname, stem))
+            if own:
+                if not os.path.isdir(os.path.join(src, own)):
+                    own_dir = os.path.join(out, "systems", own)
+                    os.makedirs(own_dir, exist_ok=True)
+                    write_json(os.path.join(own_dir, "system.json"), dict(SYSTEMS[own]), force)
+                    copy_image(os.path.join(sdir, fn), os.path.join(own_dir, "logo.png"))
+                    bg = os.path.join(sdir, "background.png")
+                    if os.path.isfile(bg):
+                        copy_image(bg, os.path.join(own_dir, "background.png"))
+                continue
             copy_image(os.path.join(sdir, fn), os.path.join(odir, fn))
             if stem in ("logo", "background", "cabinet") or meta.get("direct"):
                 continue
