@@ -194,9 +194,41 @@ Emulators like RetroArch and MAME4droid only read standard Android `MotionEvent`
 
 ### c) Wheel MCU and force feedback → serial + a system service
 - The wheel controller MCU sits on serial **`/dev/ttyS2` at 115200 baud**. It uses hex commands with an `A6` prefix:
-  - `A602F211`, `A602F6EE`: read calibration/check
+  - `A602F211`: ask for the raw wheel and pedal readings (12-bit)
+  - `A602F6EE`: sent just before the calibration write, and answered `A7 0E F6 FF…`. It may erase the old calibration, so don't send it by accident either
   - `A60FF5…`: **write calibration to the MCU** (don't send this by accident)
+    (the full write protocol: [tools/WheelCalibration/FACTORY_CALIBRATION.md](tools/WheelCalibration/FACTORY_CALIBRATION.md))
   - `A60100`: periodic keep-alive
+  - **Stock calibration screen** (`com.test.ridge.RidgeCalibrationWheelActivity`, read from the 1.0.23 APK on 2026-12-22; nothing was sent). It asks for wheel left, right, centre, then brake down, up, gas down, up, dividing each raw reading by 16. The reply is 18 bytes with `F2` at 6 and 10, then wheel, gas and brake as big-endian 16-bit numbers. It then sends `A602F6EE`, and after an all-`FF` answer sends `A60FF5` + 12 bytes + `FF10`; success is `A7 0E F5 FF…`. The bytes: wheel min (at least 8), centre − 4, centre + 4, wheel max (at most 248); gas min, 128, 128, gas max; brake min, 128, 128, brake max (pedal min at least 8, max at most 248).
+  - The screen isn't exported, so another app can't open it. The launcher's settings open it, and so should holding START + LIVE (raw `0x220`) on the legal screen at start-up, which lasts about 2 s (*from the code, not tried*). Grid Start's Settings > Factory Calibration tile starts the launcher for this, with VIEW + LIVE to come back, since START + LIVE is taken.
+  - **Our own calibration app can't work without root or a system signature (tried 2026-12-22).** The type rules in `vendor_sepolicy.cil` allow `untrusted_app_25` to write `/dev/ttyS2`, but the MLS rule for `chr_file` writes also needs the app and the device at the same level. Installed apps run at `s0:c512,c768`, the port is `s0` and isn't an `mlstrustedobject`, so opening it for writing is denied (reading isn't, but the controller only answers when asked). `com.arcade` can because it runs as the system user (uid 1000). **But there's a way in that doesn't need the platform key:** the force-feedback service `com.fjtech.ComAssistant/.E3HWService` is `exported=true` with no `android:permission` guard (checked in the 1.0.23 APK and `dumpsys`, 2026-12-22), and it runs as the system user, so any app can bind it and call its AIDL `int sendCommand(String hex)` to send bytes to the wheel MCU. That's how our app could eventually write calibration (`A60FF5...`) without being a system app itself.
+
+  **Tried 2026-12-22 (`tools/WheelCalibration`, read-only).** A plain `untrusted_app_25`
+  binds the service with no SELinux denial and is listed as a client of it alongside the
+  game. The AIDL, read from the 1.0.23 service APK:
+    - `ISendCommand` (`"com.fjtech.ComAssistant.ISendCommand"`): code 1 `int sendCommand(String hex)`,
+      code 2 `void registerListener(IOnNewCommandArrivedListener)`, code 3 `unregisterListener`.
+    - `IOnNewCommandArrivedListener`: code 1 (two-way) `void onNewCommandArrived(String hex)`.
+    - `sendCommand("A602F211")` returned **2** (its code for "sent a raw hex command":
+      `sendCommandService` does `uartConnect.SendData(HexToByteArr(hex))` and returns 2;
+      "YM01" returns 1). So the bytes reach the port through the system service.
+    - Our listener registered fine, and `DispRecData` does broadcast — but only for one frame
+      type. **Nothing came back** to `A602F211`, even with the stock screen's keep-alive
+      handshake (`A60100` x2 then `A602F211`, ~60 ms, 33 probes): 33 sent, 0 replies.
+    - **Why (`E3HWService.DispRecData`):** it broadcasts to listeners only when the inbound
+      bytes are the ASCII string `"YM01"`. Anything else it parses internally (it expects
+      `A7..10..`, 53+ hex chars — its own force-feedback status) and drops. An `A602F211`
+      reply (`A7 02 F2 11 ..`) matches neither, so no listener ever sees it.
+  So through this service the controller is **write-only for us**: `sendCommand` reaches the
+  port (no platform key needed), but no reply of ours comes back. A calibration write
+  (`A60FF5`) could be sent this way; its result can't be read back here.
+
+  **Note for a backup:** `A602F211` asks for live wheel/pedal *positions*, not the stored
+  calibration table. The stock screen never reads that table back (it only overwrites with
+  `A60FF5`), so there may be no command that returns it. A true controller-side backup needs
+  such a read-back command, which hasn't been found. `tools/WheelCalibration` keeps a
+  timestamped log (its own saved calibrations and any controller replies) at
+  `getExternalFilesDir()/calibration-log.txt` as the last-known-good history. The attempt only ever had the readings request in it, and nothing was sent. `tools/WheelCalibration` now reads `/dev/umidokey3` instead, and its calibration only applies to its own screen: it changes no game.
 - Force feedback goes through a separate system app that isn't in these APKs, **`com.fjtech.ComAssistant`**, service `com.fjtech.ComAssistant.E3HWService`. The AIDL interface is `com.fjtech.ComAssistant.ISendCommand`:
   - `int sendCommand(String hex)`, `registerListener(IOnNewCommandArrivedListener)`, `unregisterListener(...)`
   - The rumble strength commands are `A602EF00` (off) up to `A602EF04` (strongest).
@@ -291,7 +323,7 @@ The racing home screen hard-codes the five games. Getting a sixth tile into `com
   | `/dev/umidokey` (buttons) | `0777` | same as above | denied |
   | `/dev/uinput` | `0660 system:net_bt_admin`, label `uhid_device` | shell, bluetooth (not apps) | **allowed** (shell is in group 3001) |
   | `/dev/uhid` | `0660 uhid:uhid` | shell, bluetooth | **allowed** (shell is in group 3011) |
-  | `/dev/ttyS2` (wheel MCU) | `0777` | — | — |
+  | `/dev/ttyS2` (wheel MCU) | `0777` | apps can read it; only system apps can write (§2c) | denied |
 
   What this means:
   - **Any ordinary app can read the wheel and pedals.** No root is needed.
@@ -459,7 +491,7 @@ These were open before ADB access. All but one have since been answered on the c
    - `/dev/umidokey3` and `/dev/umidokey` are `0777`. SELinux lets apps read them only from the `untrusted_app_25` domain, that is apps with targetSdk 25 or lower; the ADB shell is denied.
    - `/dev/uinput` and `/dev/uhid` are writable by the ADB shell but not by apps, so no app can create a virtual gamepad.
    - *Answered.*
-3. **Is `com.fjtech.ComAssistant` installed, and can a third-party app bind its service?** It's installed (`/product/priv-app/uartservice`), it starts itself at boot (`StartupReceiver`), and its `E3HWService` runs. Whether a third-party app may bind `ISendCommand`, for force feedback, is **still open**: nothing here has tried, and §2 still marks it *(verify)*. Never send it `A60FF5`, the MCU calibration write (§2).
+3. **Is `com.fjtech.ComAssistant` installed, and can a third-party app bind its service?** **Yes (2026-12-22):** `.E3HWService` is exported with no permission. It's installed (`/product/priv-app/uartservice`), it starts itself at boot (`StartupReceiver`), and its `E3HWService` runs. Whether a third-party app may bind `ISendCommand`, for force feedback, is **still open**: nothing here has tried, and §2 still marks it *(verify)*. Never send it `A60FF5`, the MCU calibration write (§2).
 4. **Is the micro-USB port ADB? Is ADB enabled by default?** Yes, the micro-USB port is ADB, but it's off by default. Turn it on with a USB keyboard: Win+N → Settings gear → Build number ×7 → Developer options → USB debugging. *Answered.*
 5. **Is the SoC arm64-capable or 32-bit only?** The Cortex-A53 cores are ARMv8, but the kernel and userland are 32-bit only (`armeabi-v7a`, `armv7l`), with about 1 GB of RAM. *Answered* (§0).
 
@@ -500,10 +532,12 @@ Measured on the cabinet in each game's attract demo, with vsync on at 63.65 Hz, 
 |---|---|---|---|---|
 | Out Run | Sega OutRun | 63.6, main thread ~72% | — | FBNeo |
 | Turbo Out Run | Sega OutRun | 63.6, ~79% | — | FBNeo |
-| Power Drift | Y Board | 46–55, 100% | 57–61, 96% | **MAME 2003-Plus** |
+| Power Drift | Y Board | 46–55, 100% | 57–61, 96% | MAME 2003-Plus until 2026-12-22 |
+| Power Drift (native port, `io.github.powerdrift`, powerdrift-recomp) | — | **60, full speed** | — | Grid Start launches the port (2026-12-22). Free play is the port's own: the game has none |
 | OutRunners | System 32 | 40–41, 97% | 35–38 | FBNeo |
 | OutRunners (native recompiled port, `io.github.cheviman.outrunners`) | — | **full speed** | — | Grid Start launches the port (2026-12-21) |
-| Rad Rally | System 32 | 37–56, 97% | 31–53 (`roms/mame2003/radr.zip`) | FBNeo |
+| Rad Rally | System 32 | 37–56, 97% | 31–53 (`roms/mame2003/radr.zip`) | FBNeo until 2026-12-22 |
+| Rad Rally (native port, `io.github.radrally`, radrally-recomp) | — | **60, full speed** | — | Grid Start launches the port (2026-12-22) |
 | Rad Mobile | System 32 | 36–47, 97% | ~30 (`roms/mame2003/radm.zip`) | FBNeo |
 
 Without frame skip, only the two OutRun-board games reach full speed. The other four are limited by one A53 core emulating the main CPUs (the System 32's NEC V60, the Y Board's three 68000s), with drawing about half the work. Tried without effect:
@@ -525,7 +559,7 @@ Sound costs little. At 50% (`mame2003-plus_pdrift_cpu_clock_scale`, `_2`, `_3`) 
 
 **FBNeo with Cyclone (2026-12-21):** the installed FBNeo core already includes Cyclone, the ARM-assembly 68000 core, behind the core option `fbneo-cyclone` (off by default). Power Drift on FBNeo, measured the same way: Cyclone off 48–59 fps, main thread ~97%. With Cyclone on, Power Drift never starts: a black screen with the main thread at 100%. The option is back to `disabled`.
 
-**Threaded drawing in MAME 2003-Plus (2026-12-21):** Power Drift now uses a custom build, `mame2003_plus_mt_libretro_android.so`. It isn't in this repo; without it, set Power Drift's `core` back to `mame2003_plus`.
+**Threaded drawing in MAME 2003-Plus (2026-12-21):** Power Drift used a custom build (until the native port replaced it, 2026-12-22), `mame2003_plus_mt_libretro_android.so`. It isn't in this repo; without it, set Power Drift's `core` back to `mame2003_plus`.
 - The change is in the Y Board driver (`src/drivers/segaybd.c`). The sprite layer and the rotation pass are each split into 8 bands, drawn by the main thread and three helpers. The 16B sprite pass stays on the main thread because it writes to sprite RAM as it draws.
 - Attract demo: 63.6 fps, drawing 2.7–3.4 ms per frame, against 56–63 fps and 4.9–7.3 ms on one core.
 - In a race: drawing 3.7–4.8 ms and 15.5–18.1 ms per frame. Full speed at 63.6 fps needs 15.7 ms, so the sound broke up.
@@ -561,7 +595,7 @@ The MAME 2003-Plus runs of Rad Mobile and Rad Rally used that core's own sets, w
 
 ## 15. The Ridge Racer games started directly (2026-12-20)
 
-The Ridge Racer system in Grid Start lists the five games, in this order: Ridge Racer, Ridge Racer 2, Rave Racer, Ace Driver, Ace Driver: Victory Lap. The stock launcher is a system of its own, "Arcade1Up Launcher", at the end of the list. Each game starts the way the stock launcher starts it (`com.arcade`, `c.a.i.g.b.f.e.b`):
+The Ridge Racer system in Grid Start lists the five games, in this order: Ridge Racer, Ridge Racer 2, Rave Racer, Ace Driver, Ace Driver: Victory Lap. The stock launcher is in the Settings system at the end of the list, with RetroArch's menu, Wheel Test & Calibration (which replaced `tools/WheelTest` on the cabinet) and Factory Calibration. Each game starts the way the stock launcher starts it (`com.arcade`, `c.a.i.g.b.f.e.b`):
 
 - `com.arcade1up.RidgeRacer_en/com.unity3d.player.UnityPlayerActivity`, action `VIEW`, `FLAG_ACTIVITY_NEW_TASK`.
 - `--es game` `RidgeRacer`, `RidgeRacer2`, `AceDriver`, `AceDriverVictoryLap` or `RaveRacer`. These are game ids 111–115 in that order (`c.a.i.g.b.f.e.t`).

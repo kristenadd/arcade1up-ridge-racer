@@ -227,7 +227,7 @@ final class LauncherView extends View {
         String title = g != null ? g.title : sys.name;
         String sub = g != null ? (g.subtitle != null ? g.subtitle : "")
                 : sys.direct ? (sys.subtitle.isEmpty() ? "STARTS DIRECTLY" : sys.subtitle)
-                : (sys.subtitle.isEmpty() ? "" : sys.subtitle + "  ·  ") + sys.games.size() + (sys.games.size() == 1 ? " GAME" : " GAMES");
+                : (sys.subtitle.isEmpty() ? "" : sys.subtitle + "  ·  ") + sys.count();
         float y = 580;
         p.setShader(new LinearGradient(50, 0, 760, 0, new int[]{0xE0101A36, 0x00101A36}, null, Shader.TileMode.CLAMP));
         c.drawRect(50, y - 44, 760, y + 30, p);
@@ -271,7 +271,7 @@ final class LauncherView extends View {
             text.setTypeface(plain);
             text.setTextSize(22);
             text.setColor(DIM);
-            c.drawText(sys.direct ? "STARTS DIRECTLY" : sys.games.size() + " GAMES", inner.centerX(), inner.top + 346, text);
+            c.drawText(sys.direct ? "STARTS DIRECTLY" : sys.count(), inner.centerX(), inner.top + 346, text);
         }
         if (g != null && !g.options.isEmpty()) {
             // A tab on the panel's foot: the options this game will start with.

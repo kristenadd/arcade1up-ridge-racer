@@ -1,0 +1,29 @@
+# Known-good wheel calibration — captured 2026-12-22
+
+Read off the stock Factory Calibration screen after a full run (photo of the cabinet).
+These are the 12 bytes the stock app writes to the wheel controller
+(see FACTORY_CALIBRATION.md for the byte layout).
+
+Raw 12 bytes (hex):
+    08 80 88 F8  8B 80 80 F8  18 80 80 CC
+
+Full write command (what the stock app sends):
+    A60FF5 0880 88F8 8B80 80F8 1880 80CC FF10
+
+Decoded (0-255 scale):
+    Wheel : left 8,  center 128-136 (~132),  right 248
+    Gas   : pressed 139,  released 248   (travel 109, ~43% of range)
+    Brake : pressed 24,   released 204   (travel 180)
+
+The short pedal travel is physical, not a sensor fault: the pedals don't swing through the
+full 0-255 range on this cabinet (gas has a shallow downward throw; brake rests partway
+up). A small pad under the pedal limits its downward travel a little, but is only a minor
+factor.
+The calibration captured the setup as it is. If the pedal hardware changes, re-run the
+stock calibration and re-capture these bytes.
+
+To restore this exact set, the bytes above must be written back to the controller with
+the A60FF5...FF10 command. The stock calibration screen can't reproduce these exact
+numbers (it re-measures), and this app does not send any write. Writing would require the
+A60FF5 command sent through com.fjtech.ComAssistant (not implemented; see
+FACTORY_CALIBRATION.md "What this means for our own tool").

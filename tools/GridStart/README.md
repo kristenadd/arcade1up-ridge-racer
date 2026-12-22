@@ -85,7 +85,8 @@ unless given `--force`.
   "launch": { ... },               // merged over the template
   "direct": true,                  // no game list: gas starts the system itself
   "cabinet": "",                   // no cabinet image: the panel shows the logo
-  "cabinet_in_games": true         // keep the cabinet inside the system too
+  "cabinet_in_games": true,        // keep the cabinet inside the system too
+  "item": "app"                    // what it holds, for the count: "3 APPS" (default "game")
 }
 ```
 
@@ -181,9 +182,13 @@ Variables, lowest priority first:
 | `keisho` | Keisho's cabinet build: `--es game ${set} --es difficulty ${difficulty}` | Keisho finds the archive in its own `files/roms` |
 | `app` | any app's launch intent | `${package}` |
 
-The **Ridge Racer** system is `direct`: gas starts the cabinet's own launcher
-(`com.arcade/.activity.legal.LegalActivity`, the activity it starts from as
-HOME), with `clear_task` so each launch starts it fresh.
+The **Settings** system holds what isn't a game: RetroArch's menu, the cabinet's
+own launcher (`com.arcade/.activity.legal.LegalActivity`, the activity it starts
+from as HOME, with `clear_task` so each launch starts it fresh), Wheel Test &
+Calibration (`tools/WheelCalibration`) and Factory Calibration. The last one starts
+the cabinet's launcher too: hold START + LIVE while its legal screen is up (about
+2 seconds) to open the stock calibration, and VIEW + LIVE to come back.
+Finishing the calibration saves it to the wheel's controller.
 
 ### Per-game controls (`controls`)
 
@@ -227,7 +232,6 @@ Start comes back to the front, it resets the bridge to the default.
 |---|---|---|
 | PlayStation (`system.json`) | gas and brake `[]`, shift up/VIEW `A`, shift down `X`, no wheel D-pad | the neGcon reads twist and I/II from the sticks; neGcon A and B are RetroPad A and X |
 | Naomi `crzytaxi.json` | shift up `UP`, shift down `DOWN`, no wheel D-pad | Flycast reads Drive/Reverse from D-pad Up/Down |
-| Out Run `pdrift.json` | gas `R`, brake `L`, shifter and VIEW `B`, no wheel D-pad | MAME 2003-Plus reads Pedal 1/2 from R/L and the gear toggle from B |
 
 The bridge's status screen and log (`adb logcat -s WheelBridge`) show the layout
 in effect.
@@ -399,7 +403,7 @@ open `Download/retroarch-cores`, and install each core in turn:
 
 | Core | Used for |
 |---|---|
-| `fbneo` | Out Run, Turbo Out Run, Power Drift, Rad Mobile, Rad Rally, Pole Position I and II |
+| `fbneo` | Out Run, Turbo Out Run, Rad Mobile, Pole Position I and II |
 | `mame2003_plus` | Hard Drivin', Race Drivin', RoadBlasters |
 | `flycast` | Naomi (Crazy Taxi) and Dreamcast |
 | `pcsx_rearmed` | PlayStation |
@@ -493,10 +497,11 @@ each start themselves.
 | Try | Expect |
 |---|---|
 | Wheel, gas and brake in Grid Start | the carousel moves, systems open, brake goes back, with sounds |
-| Arcade1Up Launcher tile | the stock launcher starts; brake on its home screen, or holding START + LIVE for a second, comes back |
+| Settings > Arcade1Up Launcher | the stock launcher starts; brake on its home screen, or holding START + LIVE for a second, comes back |
 | Out Run | steering, pedals and VIEW gear shift work, and LIVE + START opens RetroArch's menu |
 | A PlayStation game | neGcon steering and analog pedals, shifter on A/B |
-| RetroArch tile | RetroArch's menu, driven by the wheel and pedals |
+| Settings > RetroArch | RetroArch's menu, driven by the wheel and pedals |
+| Settings > Wheel Test & Calibration | the wheel in degrees, the pedals in percent and every button, live; holding START calibrates; START + LIVE held for a second comes back |
 
 Known limits:
 - **Naomi and Dreamcast:** Flycast is held back by the CPU on this chip. Crazy

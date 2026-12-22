@@ -67,6 +67,11 @@ final class Config {
         boolean direct;
         /** Keep the cabinet in the panel inside the system too ("cabinet_in_games"), not just on the selector. */
         boolean cabinetInGames;
+        /** What the system holds, for the count ("item"): "3 GAMES", or "3 APPS" for "app". */
+        String item = "game";
+
+        String count() { return games.size() + " " + item.toUpperCase() + (games.size() == 1 ? "" : "S"); }
+
         final List<Game> games = new ArrayList<>();
     }
 
@@ -127,6 +132,7 @@ final class Config {
         if (j.optJSONObject("vars") != null) s.vars = j.optJSONObject("vars");
         if (j.optJSONObject("launch") != null) s.launch = j.optJSONObject("launch");
         s.direct = j.optBoolean("direct", false);
+        s.item = j.optString("item", s.item);
         s.cabinetInGames = j.optBoolean("cabinet_in_games", false);
         if (s.direct) return s;
 

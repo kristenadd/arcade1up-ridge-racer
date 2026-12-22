@@ -12,8 +12,11 @@ Existing JSON files are kept unless --force is given, so hand edits survive.
 import json
 import os
 import shutil
+import struct
 import subprocess
 import sys
+import tempfile
+import zlib
 
 MAX_DIM = 1600
 
@@ -169,33 +172,26 @@ SYSTEMS_REST = {
                     "launch": {"controls": {"name": "PS1 neGcon", "gas": [], "brake": [],
                                             "shift_up": ["A"], "shift_down": ["X"], "view": ["A"],
                                             "wheel_dpad": False}}},
-    # RetroArch with no core or ROM opens its menu, using the cabinet's config.
-    "Retroarch": {
-        "order": 10, "name": "RetroArch", "subtitle": "Menu", "direct": True,
-        "launch": {"package": "com.retroarch.ra32",
-                   "activity": "com.retroarch.browser.retroactivity.RetroActivityFuture",
-                   "action": "android.intent.action.MAIN",
-                   "extras": {"CONFIGFILE": "${ra_config}"},
-                   "flags": ["clear_task", "clear_top"]},
-    },
-    # The cabinet's own launcher, at the activity it starts from as HOME.
-    # clear_task: start it fresh each time rather than stacking another home screen.
-    "Arcade1Up Launcher": {
-        "order": 11, "subtitle": "The cabinet's own menu", "direct": True,
-        "launch": {"package": "com.arcade", "activity": "com.arcade.activity.legal.LegalActivity",
-                   "flags": ["clear_task"],
-                   # Grid Start's ReturnWatcher: how to get back from a launcher it can't change.
-                   "return": {"packages": ["com.arcade", "com.arcade1up.RidgeRacer_en"],
-                              "hold": ["START", "LIVE"], "hold_ms": 1000,
-                              "brake_on": ["com.arcade/.activity.RacerGameHomeActivity"],
-                              "close": True}},
-    },
+    # Everything that isn't a game: RetroArch's menu, the stock launcher, the wheel test.
+    "Settings": {"order": 10, "subtitle": "Cabinet tools", "launcher": "app", "item": "app"},
 }
 SYSTEMS.update(SYSTEMS_REST)
 
-# Images in one system's art folder that are a system of their own: the image becomes that
-# system's logo, over the folder's background. A folder with the system's name wins.
-OWN_SYSTEM = {("Ridge Racer", "Arcade1Up Launcher"): "Arcade1Up Launcher"}
+# Art that belongs to another system: (art folder, image) -> (system, item). The image becomes
+# that item's logo; an image of the item's own name in the system's folder wins.
+MOVED = {("Retroarch", "logo"): ("Settings", "RetroArch"),
+         ("Ridge Racer", "Arcade1Up Launcher"): ("Settings", "Arcade1Up Launcher")}
+# Art folders that aren't a system any more, only a source for MOVED.
+NOT_SYSTEMS = {"Retroarch"}
+
+# Items that are listed even without an image in the art folder; Grid Start shows the title.
+NO_ART_NEEDED = {("Settings", "Factory Calibration")}
+
+# Logos drawn on white or a painted-on checkerboard rather than a transparent background. The
+# background is cleared from the image's edges and from these points (fractions of its size),
+# which are the holes the edges don't reach. The third value is the outline's grey level.
+CUTOUT = {("Settings", "logo"): ([(0.5, 0.5)], 95),
+          ("Settings", "wheel test"): ([(0.5, 0.2), (0.27, 0.68), (0.73, 0.68)], 0)}
 
 # The V-Unit games' operator settings: difficulty as in their service menus (0-9, Off Road Challenge
 # 0-10), each with its own factory value.
@@ -223,16 +219,27 @@ GAMES = {
     "Outrun": {
         "outrun": {"title": "Out Run", "subtitle": "Sega · 1986", "order": 1},
         "toutrun3": {"title": "Turbo Out Run", "subtitle": "Sega · 1989", "order": 2},
-        # MAME 2003-Plus reads Power Drift's pedals as R (Pedal 1) and L (Pedal 2), on/off,
-        # and its gear as a toggle on B; the Wheel Bridge sends them there for this game.
-        # mame2003_plus_mt: MAME 2003-Plus with the Y Board drawing split across all four
-        # cores (see CABINET_NOTES §12), installed via RetroArch's "Install or Restore a Core".
-        "pdrift": {"title": "Power Drift", "subtitle": "Sega · 1988", "order": 3, "vars": {"core": "mame2003_plus_mt"},
-                   "launch": {"controls": {"name": "Power Drift (MAME)", "gas": ["R"], "brake": ["L"],
-                                           "shift_up": ["B"], "shift_down": ["B"], "view": ["B"],
-                                           "wheel_dpad": False}}},
+        # Power Drift runs as a native port (its own app, powerdrift-recomp), at a full 60 fps;
+        # MAME 2003-Plus reached 57-61.
+        "pdrift": {"title": "Power Drift", "subtitle": "Sega · 1988 · native port", "order": 4,
+                   "logo": "pdrift.png", "launcher": "app",
+                   "vars": {"package": "io.github.powerdrift"},
+                   "launch": {"activity": ".PowerDriftActivity",
+                              "extras": {"set": "${version}", "free_play": "${free_play}",
+                                         "difficulty": "${difficulty}"},
+                              "flags": ["clear_task"]},
+                   "options": [
+                       {"id": "version", "label": "Version", "default": "pdrift",
+                        "values": [{"label": "World, Rev A", "value": "pdrift"}, {"label": "World", "value": "pdrifta"},
+                                   {"label": "World, earlier", "value": "pdrifte"},
+                                   {"label": "Japan, Rev A", "value": "pdriftja"},
+                                   {"label": "Japan, Rev B", "value": "pdriftjb"}]},
+                       {"id": "free_play", "label": "Free play", "default": "1",
+                        "values": [{"label": "On", "value": "1"}, {"label": "Off", "value": "0"}]},
+                       difficulty(KEISHO_DIFF),
+                   ]},
         # Rad Mobile runs as a native port (its own app).
-        "radm": {"title": "Rad Mobile", "subtitle": "Sega · 1990 · native port", "order": 4,
+        "radm": {"title": "Rad Mobile", "subtitle": "Sega · 1990 · native port", "order": 5,
                  "logo": "radm.png", "launcher": "app",
                  "vars": {"package": "io.github.radmobile"},
                  "launch": {"activity": ".RadMobileActivity",
@@ -248,10 +255,28 @@ GAMES = {
                       "values": [{"label": {4: "4 (easiest)", 8: "8 (normal)", 12: "12 (hardest)"}.get(n, str(n)),
                                   "value": str(n)} for n in range(4, 13)]},
                  ]},
-        "radr": {"title": "Rad Rally", "subtitle": "Sega · 1991", "order": 5},
+        # Rad Rally runs as a native port (its own app, radrally-recomp), at a full 60 fps;
+        # FBNeo reached 37-56.
+        "radr": {"title": "Rad Rally", "subtitle": "Sega · 1991 · native port", "order": 6,
+                 "logo": "radr.png", "launcher": "app",
+                 "vars": {"package": "io.github.radrally"},
+                 "launch": {"activity": ".RadRallyActivity",
+                            "extras": {"set": "${region}", "free_play": "${free_play}",
+                                       "difficulty": "${difficulty}"},
+                            "flags": ["clear_task"]},
+                 "options": [
+                     {"id": "region", "label": "Region", "default": "radr",
+                      "values": [{"label": "World (km/h)", "value": "radr"}, {"label": "US (mph)", "value": "radru"},
+                                 {"label": "Japan", "value": "radrj"}]},
+                     {"id": "free_play", "label": "Free play", "default": "1",
+                      "values": [{"label": "On", "value": "1"}, {"label": "Off", "value": "0"}]},
+                     {"id": "difficulty", "label": "Difficulty", "default": "8",
+                      "values": [{"label": {1: "1 (easiest)", 8: "8 (normal)", 16: "16 (hardest)"}.get(n, str(n)),
+                                  "value": str(n)} for n in range(1, 17)]},
+                 ]},
         # OutRunners runs as a native recompiled port (its own app), at full speed;
         # FBNeo only reached 40-41 fps.
-        "orunners": {"title": "OutRunners", "subtitle": "Sega · 1992 · native port", "order": 6,
+        "orunners": {"title": "OutRunners", "subtitle": "Sega · 1992 · native port", "order": 3,
                      "logo": "orunners.png", "launcher": "app",
                      "vars": {"package": "io.github.cheviman.outrunners"},
                      "launch": {"activity": ".OutRunnersActivity",
@@ -271,6 +296,47 @@ GAMES = {
                           "values": [{"label": l, "value": v} for l, v in
                                      [("-5 s", "-5"), ("-3 s", "-3"), ("Normal", "0"), ("+3 s", "3"), ("+5 s", "5")]]},
                      ]},
+    },
+    "Settings": {
+        # RetroArch with no core or ROM opens its menu, using the cabinet's config.
+        "RetroArch": {
+            "title": "RetroArch", "subtitle": "Menu", "order": 1,
+            "launch": {"package": "com.retroarch.ra32",
+                       "activity": "com.retroarch.browser.retroactivity.RetroActivityFuture",
+                       "action": "android.intent.action.MAIN",
+                       "extras": {"CONFIGFILE": "${ra_config}"},
+                       "flags": ["clear_task", "clear_top"]}},
+        # The cabinet's own launcher, at the activity it starts from as HOME.
+        # clear_task: start it fresh each time rather than stacking another home screen.
+        "Arcade1Up Launcher": {
+            "title": "Arcade1Up Launcher", "subtitle": "The cabinet's own menu", "order": 2,
+            "launch": {"package": "com.arcade", "activity": "com.arcade.activity.legal.LegalActivity",
+                       "flags": ["clear_task"],
+                       # Grid Start's ReturnWatcher: how to get back from a launcher it can't change.
+                       "return": {"packages": ["com.arcade", "com.arcade1up.RidgeRacer_en"],
+                                  "hold": ["START", "LIVE"], "hold_ms": 1000,
+                                  "brake_on": ["com.arcade/.activity.RacerGameHomeActivity"],
+                                  "close": True}}},
+        # tools/WheelCalibration: a live test of every control, with a calibration walk-through.
+        # It exits on START + LIVE itself; the return block is the backup.
+        "wheel test": {
+            "title": "Wheel Test & Calibration", "subtitle": "Wheel, pedals and buttons", "order": 3,
+            "launch": {"package": "com.kaddington.wheelcalibration", "activity": ".MainActivity",
+                       "flags": ["clear_task"],
+                       "return": {"packages": ["com.kaddington.wheelcalibration"],
+                                  "hold": ["START", "LIVE"], "hold_ms": 1500, "close": True}}},
+        # The stock calibration screen. Other apps can't open it, but the stock launcher does
+        # when START + LIVE are held on its legal screen (about 2 s), so coming back is
+        # VIEW + LIVE here. It's the real calibration: finishing it saves to the wheel.
+        "Factory Calibration": {
+            "title": "Factory Calibration", "order": 4,
+            "subtitle": "At the legal screen, hold START + LIVE · Exit: VIEW + LIVE",
+            "launch": {"package": "com.arcade", "activity": "com.arcade.activity.legal.LegalActivity",
+                       "flags": ["clear_task"],
+                       "return": {"packages": ["com.arcade", "com.arcade1up.RidgeRacer_en"],
+                                  "hold": ["VIEW", "LIVE"], "hold_ms": 1000,
+                                  "brake_on": ["com.arcade/.activity.RacerGameHomeActivity"],
+                                  "close": True}}},
     },
     "Cruisin' USA": {
         "crusnusa": {"title": "Cruis'n USA", "subtitle": "Midway · 1994", "order": 1,
@@ -318,6 +384,53 @@ def copy_image(src, dst):
         subprocess.run(["sips", "-Z", str(MAX_DIM), dst], capture_output=True)
 
 
+def cut_out(src, dst, holes, outline):
+    """Writes src to dst as a PNG with its light background made transparent."""
+    with tempfile.TemporaryDirectory() as tmp:
+        bmp = os.path.join(tmp, "i.bmp")
+        # By way of a JPEG, since sips can't write a BMP from an image with a palette.
+        jpg = os.path.join(tmp, "i.jpg")
+        for args in (["jpeg", "-s", "formatOptions", "100", src, "--out", jpg], ["bmp", jpg, "--out", bmp]):
+            subprocess.run(["sips", "-s", "format", *args], capture_output=True, check=True)
+        with open(bmp, "rb") as f:
+            d = f.read()
+    start, w, h, bpp = (struct.unpack_from("<I", d, 10)[0], *struct.unpack_from("<ii", d, 18),
+                        struct.unpack_from("<H", d, 28)[0])
+    n, stride, flip, h = bpp // 8, (w * bpp // 8 + 3) & ~3, h > 0, abs(h)
+    px = []
+    for y in range(h):
+        row = start + (h - 1 - y if flip else y) * stride
+        px += [(d[i + 2], d[i + 1], d[i]) for i in range(row, row + w * n, n)]
+    def near(i):
+        x = i % w
+        return [j for j, ok in ((i - 1, x > 0), (i + 1, x < w - 1), (i - w, i >= w), (i + w, i < w * (h - 1))) if ok]
+    todo = [i for i in range(w * h) if i < w or i >= w * (h - 1) or i % w in (0, w - 1)]
+    todo += [int(fy * h) * w + int(fx * w) for fx, fy in holes]
+    clear = set()
+    while todo:
+        i = todo.pop()
+        if i not in clear and min(px[i]) >= 225:
+            clear.add(i)
+            todo += near(i)
+    out = [(*p, 255) for p in px]
+    for i in clear:
+        out[i] = (outline, outline, outline, 0)
+    # The blended pixels along the edge: the outline's grey, as opaque as they are dark.
+    edge = clear
+    for _ in range(3):
+        edge = {j for i in edge for j in near(i)} - clear
+        for i in edge:
+            grey = sum(px[i]) / 3
+            if grey > outline + 8:
+                out[i] = (outline, outline, outline, max(0, min(255, round(255 * (255 - grey) / (255 - outline)))))
+    raw = b"".join(b"\0" + bytes(v for p in out[y * w:(y + 1) * w] for v in p) for y in range(h))
+    def chunk(kind, data):
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+    with open(dst, "wb") as f:
+        f.write(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 6, 0, 0, 0))
+                + chunk(b"IDAT", zlib.compress(raw, 9)) + chunk(b"IEND", b""))
+
+
 def write_json(path, data, force):
     if os.path.exists(path) and not force:
         return False
@@ -325,6 +438,21 @@ def write_json(path, data, force):
         json.dump(data, f, indent=2, ensure_ascii=False)
         f.write("\n")
     return True
+
+
+def move_item(src, out, folder, stem, system, item, force):
+    """Puts <folder>/<stem>'s image in <system> as <item>, unless the system's folder has its own."""
+    def art(name, stem):
+        paths = [os.path.join(src, name, stem + e) for e in (".png", ".jpg", ".jpeg", ".webp")]
+        return next((p for p in paths if os.path.isfile(p)), None)
+    image = art(folder, stem)
+    if not image or art(system, item):
+        return
+    odir = os.path.join(out, "systems", system)
+    os.makedirs(odir, exist_ok=True)
+    logo = item + os.path.splitext(image)[1]
+    copy_image(image, os.path.join(odir, logo))
+    write_json(os.path.join(odir, item + ".json"), dict(GAMES[system][item], logo=logo), force)
 
 
 def main():
@@ -340,6 +468,11 @@ def main():
         sdir = os.path.join(src, sysname)
         if not os.path.isdir(sdir) or sysname.startswith("."):
             continue
+        for (folder, stem), (system, item) in MOVED.items():
+            if folder == sysname:
+                move_item(src, out, folder, stem, system, item, force)
+        if sysname in NOT_SYSTEMS:
+            continue
         odir = os.path.join(out, "systems", sysname)
         os.makedirs(odir, exist_ok=True)
         meta = dict(SYSTEMS.get(sysname, {"launcher": "retroarch"}))
@@ -352,24 +485,23 @@ def main():
                 continue
             if stem == "cabinet" and meta.get("cabinet") == "":
                 continue   # this system shows no cabinet
-            own = OWN_SYSTEM.get((sysname, stem))
-            if own:
-                if not os.path.isdir(os.path.join(src, own)):
-                    own_dir = os.path.join(out, "systems", own)
-                    os.makedirs(own_dir, exist_ok=True)
-                    write_json(os.path.join(own_dir, "system.json"), dict(SYSTEMS[own]), force)
-                    copy_image(os.path.join(sdir, fn), os.path.join(own_dir, "logo.png"))
-                    bg = os.path.join(sdir, "background.png")
-                    if os.path.isfile(bg):
-                        copy_image(bg, os.path.join(own_dir, "background.png"))
+            if (sysname, stem) in MOVED:
                 continue
-            copy_image(os.path.join(sdir, fn), os.path.join(odir, fn))
+            if (sysname, stem) in CUTOUT:
+                source, fn = fn, stem + ".png"
+                cut_out(os.path.join(sdir, source), os.path.join(odir, fn), *CUTOUT[sysname, stem])
+            else:
+                copy_image(os.path.join(sdir, fn), os.path.join(odir, fn))
             if stem in ("logo", "background", "cabinet") or meta.get("direct"):
                 continue
             game = dict(known.get(stem) or console_game(stem))
             game.setdefault("logo", fn)
             write_json(os.path.join(odir, stem + ".json"), game, force)
             n += 1
+        for stem, game in known.items():
+            if (sysname, stem) in NO_ART_NEEDED and not os.path.exists(os.path.join(odir, stem + ".json")):
+                write_json(os.path.join(odir, stem + ".json"), game, force)
+                n += 1
         print(f"{sysname}: {n} games" + (" (starts directly)" if meta.get("direct") else ""))
 
 
