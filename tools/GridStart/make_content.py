@@ -165,8 +165,12 @@ SYSTEMS_REST = {
                    "return": {"packages": ["org.outrun.android"],
                               "hold": ["START", "LIVE"], "hold_ms": 1000}},
     },
-    "Cruisin' USA": {"order": 5, "name": "Cruis'n", "subtitle": "MAME 2003-Plus", "launcher": "retroarch",
-                     "vars": {"romdir": "${ra_roms}/arcade", "core": "mame2003_plus"}},
+    # The native recompiled ports (midv-recomp), an app per game. No clear_task: a game left
+    # with the Home button is still running, and picking it again goes back to it.
+    "Cruisin' USA": {"order": 5, "name": "Cruis'n", "subtitle": "Native ports", "launcher": "app",
+                     "launch": {"activity": "com.kaddington.midvrecomp.MidvActivity",
+                                "extras": {"free_play": "${free_play}", "difficulty": "${difficulty}",
+                                           "attract_sound": "1"}}},
     "Atari": {"order": 6, "subtitle": "FBNeo / MAME 2003-Plus", "launcher": "retroarch", "cabinet": "",
               "vars": {"romdir": "${ra_roms}/arcade", "core": "fbneo"}},
     "Naomi": {"order": 7, "subtitle": "Flycast", "launcher": "retroarch",
@@ -192,6 +196,16 @@ SYSTEMS_REST = {
     },
 }
 SYSTEMS.update(SYSTEMS_REST)
+
+# The V-Unit games' operator settings: difficulty as in their service menus (0-9, Off Road Challenge
+# 0-10), each with its own factory value.
+def vunit_options(normal, top=9):
+    names = {0: "0 (easiest)", normal: f"{normal} (normal)", top: f"{top} (hardest)"}
+    return [{"id": "free_play", "label": "Free play", "default": "1",
+             "values": [{"label": "On", "value": "1"}, {"label": "Off", "value": "0"}]},
+            {"id": "difficulty", "label": "Difficulty", "default": str(normal),
+             "values": [{"label": names.get(n, str(n)), "value": str(n)} for n in range(top + 1)]}]
+
 
 # Arcade games, by image name. "set" when the ROM set differs from the image name.
 GAMES = {
@@ -238,8 +252,12 @@ GAMES = {
                      ]},
     },
     "Cruisin' USA": {
-        "crusnusa": {"title": "Cruis'n USA", "subtitle": "Midway · 1994", "order": 1},
-        "crusnwld": {"title": "Cruis'n World", "subtitle": "Midway · 1996", "order": 2},
+        "crusnusa": {"title": "Cruis'n USA", "subtitle": "Midway · 1994", "order": 1,
+                     "vars": {"package": "com.kaddington.midvrecomp.usa"}, "options": vunit_options(5)},
+        "crusnwld": {"title": "Cruis'n World", "subtitle": "Midway · 1996", "order": 2,
+                     "vars": {"package": "com.kaddington.midvrecomp.world"}, "options": vunit_options(3)},
+        "offroadc": {"title": "Off Road Challenge", "subtitle": "Midway · 1997", "order": 3,
+                     "vars": {"package": "com.kaddington.midvrecomp.offroad"}, "options": vunit_options(5, 10)},
     },
     "Atari": {
         "polepos": {"title": "Pole Position", "subtitle": "Namco / Atari · 1982", "order": 1},

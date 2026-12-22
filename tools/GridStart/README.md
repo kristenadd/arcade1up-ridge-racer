@@ -400,7 +400,7 @@ open `Download/retroarch-cores`, and install each core in turn:
 | Core | Used for |
 |---|---|
 | `fbneo` | Out Run, Turbo Out Run, Power Drift, Rad Mobile, Rad Rally, Pole Position I and II |
-| `mame2003_plus` | Cruis'n USA, Cruis'n World, Hard Drivin', Race Drivin', RoadBlasters |
+| `mame2003_plus` | Hard Drivin', Race Drivin', RoadBlasters |
 | `flycast` | Naomi (Crazy Taxi) and Dreamcast |
 | `pcsx_rearmed` | PlayStation |
 
