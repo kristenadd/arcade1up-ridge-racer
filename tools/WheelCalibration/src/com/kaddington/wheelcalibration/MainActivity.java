@@ -15,7 +15,10 @@ import java.io.FileInputStream;
  * points. Hold START to calibrate, hold START + LIVE to exit.
  *
  * It only reads /dev/umidokey3 and /dev/umidokey. The calibration is this app's own: Android
- * doesn't let it write to the wheel's controller (CABINET_NOTES.md section 2).
+ * doesn't let it write to the wheel's controller (CABINET_NOTES.md section 2). Note that
+ * /dev/umidokey3 is already the controller's *calibrated* 0-255 output, so this walk-through
+ * calibrates a signal that's normalized upstream and only trims small residual offsets — it
+ * is not a substitute for the stock/controller calibration.
  */
 public class MainActivity extends Activity {
     static final String TAG = "WheelCalibration";
