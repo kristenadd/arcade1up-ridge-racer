@@ -553,6 +553,14 @@ The Ridge Racer system in Grid Start lists the five games plus the stock launche
   | Rave Racer (115) | 1 / 3 / 5 / 7 | 1–8 | 1 on, 0 off |
   | Ace Driver (113), Victory Lap (114) | 0 / 1 / 2 / 3 | 1–4 | 1 on, 0 off |
 
-  Car type has no names in the stock screen; it shows the number. Grid Start names Ridge Racer 2's eight (Blue 1, Yellow 1, Red 1, Green 1, Blue 2, Yellow 2, Red 2, Green 2, as 1–8) after its Arcade Archives release, as the user listed them; the order is assumed to match. Rave Racer's are named 1 Blue, 2 Yellow, 3 Red, 4 Green, 5 Blue, 6 Yellow, 7 Red, 8 Green (also from the user). The Ace Drivers' are named Red 1, Blue 1, Yellow 1, Green 1, Red 2, Blue 2, Yellow 2, Green 2 by the user, and Grid Start offers all eight, though the stock screen only allows 1–4 for them. Whether the game accepts 5–8 is untested. The stock launcher also sends `user_id` and `user_token` (its online account, for leaderboards); Grid Start doesn't. Grid Start's defaults match what the cabinet's stock settings were set to on 2026-12-20: mph, Easy, car 1, feedback on.
+  Car type has no names in the stock screen; it shows the number. **The games count cars from 0**, so the stock screen's 1 is the second car, and 8 gives the same car as 0. Checked on 2026-12-22 by launching every value 0–8 in each game and looking at the car (in Rave Racer, at the color of the player's dot on the course map, as the car itself is never shown):
+
+  | Value | 0 (and 8) | 1 | 2 | 3 | 4 | 5 | 6 | 7 |
+  |---|---|---|---|---|---|---|---|---|
+  | Ridge Racer 2 | Blue 1 | Yellow 1 | Red 1 | Green 1 | Blue 2 | Yellow 2 | Red 2 | Green 2 |
+  | Rave Racer | 1 Blue | 2 Yellow | 3 Red | 4 Green | 5 Blue | 6 Yellow | 7 Red | 8 Green |
+  | Ace Driver, Victory Lap | Red 1 | Red 2 | Blue 1 | Blue 2 | Yellow 1 | Yellow 2 | Green 1 | Green 2 |
+
+  The names are the user's; Ridge Racer 2's cars wear the numbers 1–8 in this order. The Ace Drivers accept all eight, though the stock screen only offers 1–4 for them. Grid Start sends 0–7. The stock launcher also sends `user_id` and `user_token` (its online account, for leaderboards); Grid Start doesn't. Grid Start's defaults match what the cabinet's stock settings were set to on 2026-12-20: mph, Easy, car 1, feedback on, except that car type now starts at 0, the first car.
 - Returning: START + LIVE held for a second brings Grid Start back, and the game app is closed. "Arcade1Up Launcher" opens the stock launcher as before (brake on its home screen, or START + LIVE).
 - **Stock launcher carousel showing only Ridge Racer:** once, after a long uptime with many restarts, its game carousel held only Ridge Racer, so the wheel had nothing to move to. A reboot brought the other games back. Closing it on return wasn't the cause (checked with `am kill`).

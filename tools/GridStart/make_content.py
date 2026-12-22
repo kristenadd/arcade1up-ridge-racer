@@ -103,22 +103,19 @@ def ridge_diff(numbers, default="Easy"):
 DIFF_RR = [1, 4, 5, 7]      # Ridge Racer, Ridge Racer 2 (DIFFICULTY_RIDGE_RACER)
 DIFF_RAVE = [1, 3, 5, 7]    # Rave Racer (DIFFICULTY_RIDGE_RACER_FIVE)
 DIFF_ACE = [0, 1, 2, 3]     # Ace Driver, Victory Lap (DIFFICULTY)
-# Car type has no names, in the stock screen either: 1-8 in Ridge Racer 2 and Rave Racer,
-# 1-4 in the Ace Drivers (stepped through on the cabinet).
-def ridge_car(top):
-    return ridge_opt("car", "Car type", 1, [(str(n), n) for n in range(1, top + 1)])
-# Ridge Racer 2's car types 1-8, named as in its Arcade Archives release (the user's list).
-RR2_CARS = ridge_opt("car", "Car type", 1, list(zip(
-    ["Blue 1", "Yellow 1", "Red 1", "Green 1", "Blue 2", "Yellow 2", "Red 2", "Green 2"], range(1, 9))))
-# Rave Racer's car types 1-8, named as the user listed them. The colours repeat, so
-# each keeps its number.
-RAVE_CARS = ridge_opt("car", "Car type", 1, list(zip(
-    ["1 Blue", "2 Yellow", "3 Red", "4 Green", "5 Blue", "6 Yellow", "7 Red", "8 Green"], range(1, 9))))
-# The Ace Drivers' car types, named as the user listed them (Red 1 ... Green 2). The stock
-# settings screen only allows 1-4 for these games; 5-8 are offered too, at the user's
-# request, untested on the cabinet.
-ACE_CAR_NAMES = ["Red 1", "Blue 1", "Yellow 1", "Green 1", "Red 2", "Blue 2", "Yellow 2", "Green 2"]
-ACE_CARS = ridge_opt("car", "Car type", 1, list(zip(ACE_CAR_NAMES, range(1, 9))))
+# Car type has no names in the stock screen. The games count from 0 (the stock screen's
+# "1" is the second car, and 8 is the first again), so the values here are 0-7. Each was
+# launched on the cabinet and its car looked at (CABINET_NOTES.md section 15).
+def ridge_cars(names, values):
+    return ridge_opt("car", "Car type", 0, list(zip(names, values)))
+# Ridge Racer 2, named as in its Arcade Archives release (the user's list).
+RR2_CARS = ridge_cars(["Blue 1", "Yellow 1", "Red 1", "Green 1", "Blue 2", "Yellow 2", "Red 2", "Green 2"], range(8))
+# Rave Racer, named as the user listed them. The colours repeat, so the number is part of the name.
+RAVE_CARS = ridge_cars(["1 Blue", "2 Yellow", "3 Red", "4 Green", "5 Blue", "6 Yellow", "7 Red", "8 Green"], range(8))
+# The Ace Drivers, named as the user listed them. The games keep the two cars of a colour
+# together, and all eight work, though the stock screen only offers 1-4.
+ACE_CARS = ridge_cars(["Red 1", "Blue 1", "Yellow 1", "Green 1", "Red 2", "Blue 2", "Yellow 2", "Green 2"],
+                      [0, 2, 4, 6, 1, 3, 5, 7])
 RIDGE_RUMBLE = ridge_opt("rumble", "Wheel feedback", 1, [("On", 1), ("Off", 0)])
 
 RIDGE_GAMES = {
