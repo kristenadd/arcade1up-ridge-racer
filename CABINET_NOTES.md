@@ -176,6 +176,14 @@ From the key-test screen (`RidgeEngTestKeyActivity.dispatchKeyEvent`):
 | Menu left/right | `KEYCODE_DPAD_LEFT/RIGHT` (21/22) (the menu uses these to scroll; most likely generated from the wheel) |
 | DIP/operator menu | `KEYCODE_MEDIA_PLAY_PAUSE` (85) or `BUTTON_C` while a racing tile is focused |
 
+**The shifter gate is inverted, like a car's sequential shifter.** The keycodes/bits above
+are named by lever *direction*, but the gear action is the opposite: push the lever **down**
+(`DPAD_DOWN` / `0x4000`, the "shift down" input) to **shift up**, and push **up**
+(`DPAD_UP` / `0x0040`, the "shift up" input) to **shift down** — just like pulling back to
+upshift in a real car. So when a game expects gear-up/gear-down, map its **up-shift to the
+lever-down input** and its **down-shift to the lever-up input**. (Grid Start's Wheel and
+Pedal Test labels its SHIFT UP / SHIFT DOWN boxes by this gear action, not the lever.)
+
 The same buttons are also readable as a raw 4-byte bitmask from **`/dev/umidokey`** (P1 16-bit LE, P2 16-bit LE).
 
 ### b) Wheel, gas and brake → raw device only ⚠️ (this is the hard part)
