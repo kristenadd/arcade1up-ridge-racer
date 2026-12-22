@@ -167,7 +167,7 @@ SYSTEMS_REST = {
     },
     # The native recompiled ports (midv-recomp), an app per game. No clear_task: a game left
     # with the Home button is still running, and picking it again goes back to it.
-    "Cruisin' USA": {"order": 5, "name": "Cruis'n", "subtitle": "Native ports", "launcher": "app",
+    "Cruisin' USA": {"order": 5, "name": "Cruis'n", "subtitle": "Midway V-Unit", "launcher": "app",
                      "launch": {"activity": "com.kaddington.midvrecomp.MidvActivity",
                                 "extras": {"free_play": "${free_play}", "difficulty": "${difficulty}",
                                            "attract_sound": "1"}}},
