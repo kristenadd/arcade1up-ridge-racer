@@ -32,8 +32,28 @@ final class CabinetInput implements Runnable {
     private volatile long lastRead;
     private Thread thread;
 
-    // Learned pedal floors: the lowest raw value seen counts as fully pressed.
-    private int gasFloor = 120, brakeFloor = 120;
+    /**
+     * Learns how far a pedal goes: the lowest raw value held counts as fully pressed.
+     * A lower value must last FLOOR_READS reads, and the floor never drops below
+     * FLOOR_MIN. Without that, one stray reading near 0 put the 40% threshold out of
+     * reach of a normal press (about 155 raw) until Grid Start restarted.
+     */
+    static final class PedalRange {
+        static final int FLOOR_START = 120, FLOOR_MIN = 90, FLOOR_READS = 5;
+        int floor = FLOOR_START;
+        private int lower, highest;
+
+        float read(int raw) {
+            if (raw >= floor) { lower = 0; highest = 0; }
+            else {
+                highest = Math.max(highest, raw);
+                if (++lower >= FLOOR_READS) { floor = Math.max(FLOOR_MIN, highest); lower = 0; highest = 0; }
+            }
+            return pedal(raw, floor);
+        }
+    }
+
+    private final PedalRange gasRange = new PedalRange(), brakeRange = new PedalRange();
 
     // Edge state
     private boolean gasOn, brakeOn;
@@ -91,9 +111,7 @@ final class CabinetInput implements Runnable {
     }
 
     private void step(long now, int brakeRaw, int gasRaw, int wheelRaw, int raw) {
-        if (gasRaw < gasFloor) gasFloor = gasRaw;
-        if (brakeRaw < brakeFloor) brakeFloor = brakeRaw;
-        float gas = pedal(gasRaw, gasFloor), brake = pedal(brakeRaw, brakeFloor);
+        float gas = gasRange.read(gasRaw), brake = brakeRange.read(brakeRaw);
         float wheel = (wheelRaw - 128) / 127f;
         float aw = Math.abs(wheel);
 
