@@ -317,10 +317,10 @@ GAMES = {
                                   "hold": ["START", "LIVE"], "hold_ms": 1000,
                                   "brake_on": ["com.arcade/.activity.RacerGameHomeActivity"],
                                   "close": True}}},
-        # tools/WheelCalibration: a live test of every control, with a calibration walk-through.
+        # tools/WheelCalibration: a live test of the wheel (degrees), pedals (percent) and buttons.
         # It exits on START + LIVE itself; the return block is the backup.
         "wheel test": {
-            "title": "Wheel Test & Calibration", "subtitle": "Wheel, pedals and buttons", "order": 3,
+            "title": "Wheel Test", "subtitle": "Wheel, pedals and buttons", "order": 3,
             "launch": {"package": "com.kaddington.wheelcalibration", "activity": ".MainActivity",
                        "flags": ["clear_task"],
                        "return": {"packages": ["com.kaddington.wheelcalibration"],

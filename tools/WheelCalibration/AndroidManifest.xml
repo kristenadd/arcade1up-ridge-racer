@@ -6,7 +6,7 @@
     <!-- targetSdk 25 puts the app in the untrusted_app_25 SELinux domain, which the
          cabinet lets read /dev/umidokey and /dev/umidokey3. -->
     <uses-sdk android:minSdkVersion="21" android:targetSdkVersion="25" />
-    <application android:label="Wheel Test &amp; Calibration" android:theme="@android:style/Theme.DeviceDefault.NoActionBar.Fullscreen">
+    <application android:label="Wheel Test" android:theme="@android:style/Theme.DeviceDefault.NoActionBar.Fullscreen">
         <activity android:name=".MainActivity" android:exported="true"
             android:screenOrientation="landscape">
             <intent-filter>

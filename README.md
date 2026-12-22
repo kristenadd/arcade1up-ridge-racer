@@ -8,7 +8,7 @@ and shifter.
 |---|---|
 | [`tools/GridStart`](tools/GridStart/README.md) | **Grid Start**, a configurable launcher used as the cabinet's home app. Systems, then games, then per-game settings, all described by JSON files next to the artwork. It launches RetroArch, Keisho (Sega Model 2) and the stock Ridge Racer launcher, and gets you back from it. **Start here: its README has the full install guide.** |
 | [`tools/WheelBridge`](tools/WheelBridge) | Reads the analog wheel and pedals from `/dev/umidokey3`, and the buttons from `/dev/umidokey`, and sends them to RetroArch's Network RetroPad as player 1. |
-| [`tools/WheelCalibration`](tools/WheelCalibration) | Wheel Test & Calibration: shows the wheel in degrees, the pedals in percent and every button, with a walk-through that measures their end points. |
+| [`tools/WheelCalibration`](tools/WheelCalibration) | Wheel Test: shows the wheel in degrees (±120°), the pedals in percent and every button, live. (Folder named historically; the app is a tester, not a calibrator.) |
 | [`tools/WheelCalibration/FACTORY_CALIBRATION.md`](tools/WheelCalibration/FACTORY_CALIBRATION.md) | How the stock wheel calibration works: the serial protocol, the 12-byte layout, and the write/verify handshake. |
 | [`tools/WheelTest`](tools/WheelTest) | A small app that shows the raw input devices, for checking the controls. |
 | [`retroarch-config`](retroarch-config) | RetroArch 1.22.2 settings, controller profiles, remaps (PS1 neGcon, Crazy Taxi gears) and core options, as installed on the cabinet. |

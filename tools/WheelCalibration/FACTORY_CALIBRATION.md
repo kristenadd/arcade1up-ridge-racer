@@ -131,9 +131,9 @@ to RetroArch), not just one app.
 - We **cannot read the replies** through that service — it only forwards `YM01` frames — so
   we can't observe the `A7 0E F6` / `A7 0E F5` acks, and we can't read the current `g[]`
   back to make a before-write backup. A write would be fire-and-forget, judged only by feel.
-- Our [`tools/WheelCalibration`](.) tool computes end points for its own screen and logs them
-  with timestamps (`calibration-log.txt`), but does **not** send any `A6` write.
-- **It reads `/dev/umidokey3`, which is the controller's *already-calibrated* 0-255 output**
-  (the MCU applies these bytes before emitting it). So the tool's walk-through calibrates on
-  top of a signal that's already normalized by the real calibration above — it can only trim
-  small residual offsets and is not a substitute for the stock/controller calibration.
+- Our [`tools/WheelCalibration`](.) tool is a **live tester only** — it reads
+  `/dev/umidokey3` (the controller's already-calibrated 0-255 output) and shows the wheel in
+  degrees and the pedals in percent. It does **not** calibrate or send any `A6` write; the
+  real calibration is this stock one. (We found an ordinary app can read `/dev/ttyS2`, but
+  only the calibrated `A7 10` stream — the raw `A7 02 F2` replies are consumed by
+  ComAssistant before we can see them, so a read-back of the raw sensors isn't available.)

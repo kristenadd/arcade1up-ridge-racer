@@ -597,7 +597,7 @@ The MAME 2003-Plus runs of Rad Mobile and Rad Rally used that core's own sets, w
 
 ## 15. The Ridge Racer games started directly (2026-12-20)
 
-The Ridge Racer system in Grid Start lists the five games, in this order: Ridge Racer, Ridge Racer 2, Rave Racer, Ace Driver, Ace Driver: Victory Lap. The stock launcher is in the Settings system at the end of the list, with RetroArch's menu, Wheel Test & Calibration (which replaced `tools/WheelTest` on the cabinet) and Factory Calibration. Each game starts the way the stock launcher starts it (`com.arcade`, `c.a.i.g.b.f.e.b`):
+The Ridge Racer system in Grid Start lists the five games, in this order: Ridge Racer, Ridge Racer 2, Rave Racer, Ace Driver, Ace Driver: Victory Lap. The stock launcher is in the Settings system at the end of the list, with RetroArch's menu, Wheel Test (`tools/WheelCalibration`, which replaced `tools/WheelTest` on the cabinet) and Factory Calibration. Each game starts the way the stock launcher starts it (`com.arcade`, `c.a.i.g.b.f.e.b`):
 
 - `com.arcade1up.RidgeRacer_en/com.unity3d.player.UnityPlayerActivity`, action `VIEW`, `FLAG_ACTIVITY_NEW_TASK`.
 - `--es game` `RidgeRacer`, `RidgeRacer2`, `AceDriver`, `AceDriverVictoryLap` or `RaveRacer`. These are game ids 111–115 in that order (`c.a.i.g.b.f.e.t`).
