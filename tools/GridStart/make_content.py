@@ -140,20 +140,22 @@ RIDGE_GAMES = {
 SYSTEMS_REST = {
     # "cabinet": "" = no cabinet image in the panel (the logo shows instead), and
     # make_content doesn't copy one.
-    "Sega Model 2": {"order": 2, "subtitle": "Keisho", "launcher": "keisho", "cabinet": ""},
-    # Same order as Model 2, so the name tiebreak lists it right after. Native recompiled port.
-    "Sega Model 3": {"order": 2, "subtitle": "Native port", "launcher": "app"},
-    "Outrun": {"order": 3, "name": "Out Run", "subtitle": "FBNeo", "launcher": "retroarch", "cabinet_in_games": True,
+    "Outrun": {"order": 2, "name": "Out Run", "subtitle": "FBNeo", "launcher": "retroarch", "cabinet_in_games": True,
                "vars": {"romdir": "${ra_roms}/arcade", "core": "fbneo"}},
     # The OutRun 2006 Android port, started directly. Like Ridge Racer, Grid Start's
     # ReturnWatcher brings it back when START + LIVE are held for a second.
     "OutRun2006 Coast 2 Coast": {
-        "order": 4, "name": "OutRun 2006", "subtitle": "Coast 2 Coast", "direct": True,
+        "order": 3, "name": "OutRun 2006", "subtitle": "Coast 2 Coast", "direct": True,
         "launch": {"package": "org.outrun.android", "activity": "org.outrun.android.OutRunActivity",
                    "flags": ["clear_task"],
                    "return": {"packages": ["org.outrun.android"],
                               "hold": ["START", "LIVE"], "hold_ms": 1000}},
     },
+    # The Sega Model boards share an order, so the name tiebreak lists them 1, 2, 3.
+    "Sega Model 1": {"order": 4, "subtitle": "Keisho", "launcher": "keisho"},
+    "Sega Model 2": {"order": 4, "subtitle": "Keisho", "launcher": "keisho", "cabinet": ""},
+    # Native recompiled ports.
+    "Sega Model 3": {"order": 4, "subtitle": "Native port", "launcher": "app"},
     # The native recompiled ports (midv-recomp), an app per game. No clear_task: a game left
     # with the Home button is still running, and picking it again goes back to it.
     "Cruisin' USA": {"order": 5, "name": "Cruis'n", "subtitle": "Midway V-Unit", "launcher": "app",
@@ -232,6 +234,9 @@ def daytona2(edition, order, package):
 # Arcade games, by image name. "set" when the ROM set differs from the image name.
 GAMES = {
     "Ridge Racer": RIDGE_GAMES,
+    "Sega Model 1": {
+        "vr": {"title": "Virtua Racing", "subtitle": "Sega · 1992", "order": 1, "options": [difficulty(KEISHO_DIFF)]},
+    },
     "Sega Model 2": {
         "daytona": {"title": "Daytona USA", "subtitle": "Sega · 1994", "order": 1, "options": [difficulty(KEISHO_DIFF)]},
         "srally": {"title": "Sega Rally Championship", "subtitle": "Sega · 1995", "order": 2,
@@ -240,12 +245,15 @@ GAMES = {
                     "options": [difficulty(["veryeasy"] + KEISHO_DIFF)]},
         "stcc": {"title": "Sega Touring Car Championship", "subtitle": "Sega · 1996", "order": 4,
                  "options": [difficulty(KEISHO_DIFF)]},
-        "vr": {"title": "Virtua Racing", "subtitle": "Sega · 1992 · Model 1", "order": 5, "options": [difficulty(KEISHO_DIFF)]},
     },
     "Sega Model 3": {
         # Daytona USA 2 as native recompiled ports (an app each), launched directly.
         "Daytona USA 2 - Battle on the Edge": daytona2("Battle on the Edge", 1, "local.daytona2.battle"),
         "Daytona USA 2 Power Edition": daytona2("Power Edition", 2, "local.daytona2.recomp"),
+        # A placeholder: the native port (scudrace-recomp) isn't on the cabinet yet. Until it's
+        # installed, choosing this only says so; after that, it starts the app.
+        "Scud Race": {"title": "Scud Race", "subtitle": "Sega · 1996 · coming soon", "order": 3,
+                      "launcher": "app", "vars": {"package": "local.scudrace.recomp"}},
     },
     "Outrun": {
         # Out Run runs as a native port (its own app, cannonball-dx), at a full 60 fps.
