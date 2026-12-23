@@ -141,6 +141,8 @@ SYSTEMS_REST = {
     # "cabinet": "" = no cabinet image in the panel (the logo shows instead), and
     # make_content doesn't copy one.
     "Sega Model 2": {"order": 2, "subtitle": "Keisho", "launcher": "keisho", "cabinet": ""},
+    # Same order as Model 2, so the name tiebreak lists it right after. Native recompiled port.
+    "Sega Model 3": {"order": 2, "subtitle": "Native port", "launcher": "app"},
     "Outrun": {"order": 3, "name": "Out Run", "subtitle": "FBNeo", "launcher": "retroarch", "cabinet_in_games": True,
                "vars": {"romdir": "${ra_roms}/arcade", "core": "fbneo"}},
     # The OutRun 2006 Android port, started directly. Like Ridge Racer, Grid Start's
@@ -213,8 +215,31 @@ GAMES = {
                  "options": [difficulty(KEISHO_DIFF)]},
         "vr": {"title": "Virtua Racing", "subtitle": "Sega · 1992 · Model 1", "order": 5, "options": [difficulty(KEISHO_DIFF)]},
     },
+    "Sega Model 3": {
+        # Daytona USA 2 as a native recompiled port (its own app), launched directly.
+        "Daytona USA 2 Power Edition": {
+            "title": "Daytona USA 2 Power Edition", "subtitle": "Sega · 1998 · native port", "order": 1,
+            "launcher": "app", "vars": {"package": "local.daytona2.recomp"},
+            "launch": {"activity": ".DaytonaActivity", "flags": ["clear_task"]}},
+    },
     "Outrun": {
-        "outrun": {"title": "Out Run", "subtitle": "Sega · 1986", "order": 1},
+        # Out Run runs as a native port (its own app, cannonball-dx), at a full 60 fps.
+        "outrun": {"title": "Out Run", "subtitle": "Sega · 1986 · native port", "order": 1,
+                   "logo": "outrun.png", "launcher": "app",
+                   "vars": {"package": "io.github.cannonballdx"},
+                   "launch": {"activity": ".CannonBallActivity",
+                              "extras": {"difficulty": "${difficulty}", "free_play": "${free_play}",
+                                         "timer": "${timer}", "transmission": "${transmission}"},
+                              "flags": ["clear_task"]},
+                   "options": [
+                       difficulty(KEISHO_DIFF),
+                       {"id": "free_play", "label": "Free play", "default": "1",
+                        "values": [{"label": "On", "value": "1"}, {"label": "Off", "value": "0"}]},
+                       {"id": "timer", "label": "Timer", "default": "1",
+                        "values": [{"label": "On", "value": "1"}, {"label": "Off", "value": "0"}]},
+                       {"id": "transmission", "label": "Transmission", "default": "manual",
+                        "values": [{"label": "Manual", "value": "manual"}, {"label": "Automatic", "value": "auto"}]},
+                   ]},
         "toutrun3": {"title": "Turbo Out Run", "subtitle": "Sega · 1989", "order": 2},
         # Power Drift runs as a native port (its own app, powerdrift-recomp), at a full 60 fps;
         # MAME 2003-Plus reached 57-61.
