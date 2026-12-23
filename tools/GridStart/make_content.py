@@ -220,7 +220,16 @@ GAMES = {
         "Daytona USA 2 Power Edition": {
             "title": "Daytona USA 2 Power Edition", "subtitle": "Sega · 1998 · native port", "order": 1,
             "launcher": "app", "vars": {"package": "local.daytona2.recomp"},
-            "launch": {"activity": ".DaytonaActivity", "flags": ["clear_task"]}},
+            "launch": {"activity": ".DaytonaActivity",
+                       "extras": {"difficulty": "${difficulty}", "free_play": "${free_play}"},
+                       "flags": ["clear_task"]},
+            "options": [
+                {"id": "difficulty", "label": "Difficulty", "default": "1",
+                 "values": [{"label": "Easy", "value": "0"}, {"label": "Normal", "value": "1"},
+                            {"label": "Hard", "value": "2"}, {"label": "Hardest", "value": "3"}]},
+                {"id": "free_play", "label": "Free play", "default": "1",
+                 "values": [{"label": "On", "value": "1"}, {"label": "Off", "value": "0"}]},
+            ]},
     },
     "Outrun": {
         # Out Run runs as a native port (its own app, cannonball-dx), at a full 60 fps.
