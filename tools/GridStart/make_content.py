@@ -213,6 +213,22 @@ def vunit_options(normal, top=9):
              "values": [{"label": names.get(n, str(n)), "value": str(n)} for n in range(top + 1)]}]
 
 
+# Both Daytona USA 2 apps share their activity class and options.
+def daytona2(edition, order, package):
+    return {"title": "Daytona USA 2 " + edition, "subtitle": "Sega · 1998 · native port", "order": order,
+            "launcher": "app", "vars": {"package": package},
+            "launch": {"activity": "local.daytona2.recomp.DaytonaActivity",
+                       "extras": {"difficulty": "${difficulty}", "free_play": "${free_play}"},
+                       "flags": ["clear_task"]},
+            "options": [
+                {"id": "difficulty", "label": "Difficulty", "default": "1",
+                 "values": [{"label": "Easy", "value": "0"}, {"label": "Normal", "value": "1"},
+                            {"label": "Hard", "value": "2"}, {"label": "Hardest", "value": "3"}]},
+                {"id": "free_play", "label": "Free play", "default": "1",
+                 "values": [{"label": "On", "value": "1"}, {"label": "Off", "value": "0"}]},
+            ]}
+
+
 # Arcade games, by image name. "set" when the ROM set differs from the image name.
 GAMES = {
     "Ridge Racer": RIDGE_GAMES,
@@ -227,20 +243,9 @@ GAMES = {
         "vr": {"title": "Virtua Racing", "subtitle": "Sega · 1992 · Model 1", "order": 5, "options": [difficulty(KEISHO_DIFF)]},
     },
     "Sega Model 3": {
-        # Daytona USA 2 as a native recompiled port (its own app), launched directly.
-        "Daytona USA 2 Power Edition": {
-            "title": "Daytona USA 2 Power Edition", "subtitle": "Sega · 1998 · native port", "order": 1,
-            "launcher": "app", "vars": {"package": "local.daytona2.recomp"},
-            "launch": {"activity": ".DaytonaActivity",
-                       "extras": {"difficulty": "${difficulty}", "free_play": "${free_play}"},
-                       "flags": ["clear_task"]},
-            "options": [
-                {"id": "difficulty", "label": "Difficulty", "default": "1",
-                 "values": [{"label": "Easy", "value": "0"}, {"label": "Normal", "value": "1"},
-                            {"label": "Hard", "value": "2"}, {"label": "Hardest", "value": "3"}]},
-                {"id": "free_play", "label": "Free play", "default": "1",
-                 "values": [{"label": "On", "value": "1"}, {"label": "Off", "value": "0"}]},
-            ]},
+        # Daytona USA 2 as native recompiled ports (an app each), launched directly.
+        "Daytona USA 2 - Battle on the Edge": daytona2("Battle on the Edge", 1, "local.daytona2.battle"),
+        "Daytona USA 2 Power Edition": daytona2("Power Edition", 2, "local.daytona2.recomp"),
     },
     "Outrun": {
         # Out Run runs as a native port (its own app, cannonball-dx), at a full 60 fps.
