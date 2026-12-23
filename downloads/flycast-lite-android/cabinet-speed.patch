@@ -1,0 +1,2126 @@
+diff --git a/Makefile.common b/Makefile.common
+index a2b993d..046ef7d 100644
+--- a/Makefile.common
++++ b/Makefile.common
+@@ -451,6 +451,8 @@ endif
+ 
+ SOURCES_CXX += $(CORE_DIR)/core/libretro/libretro.cpp \
+ 					$(CORE_DIR)/core/libretro/audiostream.cpp \
++					$(CORE_DIR)/core/cabprof.cpp \
++					$(CORE_DIR)/core/hw/pvr/pipeline.cpp \
+ 					$(CORE_DIR)/core/libretro/common.cpp \
+ 					$(CORE_DIR)/core/libretro/vmem_utils.cpp
+ 
+diff --git a/core/cabprof.cpp b/core/cabprof.cpp
+new file mode 100644
+index 0000000..2f622d7
+--- /dev/null
++++ b/core/cabprof.cpp
+@@ -0,0 +1,69 @@
++#include "cabprof.h"
++#ifdef CABPROF
++#include <android/log.h>
++#include <signal.h>
++#include <stdio.h>
++#include <string.h>
++#include <ucontext.h>
++#include <unistd.h>
++#include <sys/syscall.h>
++namespace cab {
++uint32_t changed, costNs[32][2]; std::atomic<uint32_t> renderCpu;
++std::atomic<uint32_t> us[Stages], mx[Stages], n[Counts];
++enum { Max = 20000 };
++static uint32_t pcs[3][Max], lrs[3][Max];
++static std::atomic<uint32_t> cnt[3];
++static int tids[3];
++static volatile bool on;
++static void handler(int, siginfo_t *, void *u) {
++    if (!on) return;
++    int t = syscall(__NR_gettid), w = t == tids[0] ? 0 : t == tids[1] ? 1 : t == tids[2] ? 2 : -1;
++    if (w < 0) return;
++    uint32_t i = cnt[w]++;
++    if (i < Max) { auto &m = ((ucontext_t *)u)->uc_mcontext; pcs[w][i] = m.arm_pc; lrs[w][i] = m.arm_lr; }
++}
++void sampleThread(int w) {
++    struct sigaction sa; memset(&sa, 0, sizeof sa);
++    sa.sa_sigaction = handler; sa.sa_flags = SA_SIGINFO | SA_RESTART | SA_ONSTACK;
++    sigaction(SIGPROF, &sa, nullptr);
++    tids[w] = syscall(__NR_gettid);
++    sigevent ev; memset(&ev, 0, sizeof ev);
++    ev.sigev_notify = SIGEV_THREAD_ID; ev.sigev_signo = SIGPROF; ev.sigev_notify_thread_id = tids[w];
++    timer_t id;
++    int r = timer_create(CLOCK_THREAD_CPUTIME_ID, &ev, &id);
++    itimerspec it = {{0, 2000000}, {0, 2000000}};
++    if (!r) r = timer_settime(id, 0, &it, nullptr);
++    __android_log_print(ANDROID_LOG_INFO, "CABPROF", "sampler %d tid %d result %d", w, tids[w], r);
++}
++static void dump() {
++    FILE *f = fopen("/storage/emulated/0/Android/data/com.retroarch.ra32/files/cabprof.txt", "w");
++    if (!f) return;
++    for (int w = 0; w < 3; w++) { uint32_t c = cnt[w]; if (c > Max) c = Max;
++        for (uint32_t i = 0; i < c; i++) fprintf(f, "S %d %x %x\n", w, pcs[w][i], lrs[w][i]); }
++    FILE *m = fopen("/proc/self/maps", "r"); char l[512];
++    while (m && fgets(l, sizeof l, m)) if (strstr(l, " r-x") || strstr(l, "rwx")) fprintf(f, "M %s", l);
++    if (m) fclose(m);
++    fclose(f);
++    __android_log_print(ANDROID_LOG_INFO, "CABPROF", "dumped");
++}
++void tick() {
++    static uint64_t start = now(), last = start; static bool dumped;
++    uint64_t t = now();
++    if (t - last < 1000000) return;
++    float dt = (t - last) / 1e6f; last = t;
++    int s = (t - start) / 1000000;
++    on = s >= 34 && s < 52;           // the demo's driving scenes
++    char b[1000]; int p = 0;
++    const char *nm[] = {"wait","proc","render","swap","emuwait","audio","upload","op","pt","modvol","sortgen","tr","bind","unbind"};
++    for (int i = 0; i < Stages; i++) p += snprintf(b + p, sizeof b - p, "%s %.0f/%.1f ", nm[i], us[i].exchange(0) / 1000.f / dt, mx[i].exchange(0) / 1000.f);
++    uint32_t c[Counts]; for (int i = 0; i < Counts; i++) c[i] = n[i].exchange(0);
++    __android_log_print(ANDROID_LOG_INFO, "CABPROF", "t=%d started %.1f dropped %.1f drawn %.1f dupes %.1f | ms per s/max: %s", s, c[0]/dt, c[1]/dt, c[2]/dt, c[3]/dt, b);
++    { float d = c[Drawn] ? c[Drawn] : 1;
++    __android_log_print(ANDROID_LOG_INFO, "CABPROF", "  per frame: draws op %.0f pt %.0f tr %.0f mv %.0f | same-state-as-previous op %.0f tr %.0f | verts %.0f idx %.0f texup %.1f culled %.0f | op keys %.0f | GL calls: bind %.0f program %.0f texparam %.0f scissor %.0f stencil %.0f blend %.0f cull %.0f depth %.0f switches %.0f| facing away %.0f | render cpu ms/s %.0f",
++        c[DOp]/d, c[DPt]/d, c[DTr]/d, c[DMv]/d, c[SameOp]/d, c[SameTr]/d, c[Verts]/d, c[Idx]/d, c[TexUp]/d, c[Culled]/d, c[Keys]/d, c[Bnd]/d, c[Prg]/d, c[Tpm]/d, c[Sci]/d, c[Stn]/d, c[Bln]/d, c[Cul]/d, c[Dep]/d, c[Uni]/d, c[Hidden]/d, renderCpu.exchange(0)/1000.f/dt); }
++    if (s >= 53 && !dumped) { dumped = true; dump();
++        for (int i = 0; i < 32; i++) if (costNs[i][1] > 200)
++            __android_log_print(ANDROID_LOG_INFO, "CABPROF", "COST %s%s%s%s%s: %.1f us x %u", i&1?"program ":"", i&2?"texture ":"", i&4?"texparam ":"", i&8?"cull ":"", i&16?"other ":i?"":"nothing ", costNs[i][0]*1.f/costNs[i][1]*.1f, costNs[i][1]); }
++}
++}
++#endif
+diff --git a/core/cabprof.h b/core/cabprof.h
+new file mode 100644
+index 0000000..e3ed8e8
+--- /dev/null
++++ b/core/cabprof.h
+@@ -0,0 +1,30 @@
++#pragma once
++// Cabinet profiling; compiled in only with -DCABPROF.
++#ifdef CABPROF
++#include <atomic>
++#include <cstdint>
++#include <time.h>
++namespace cab {
++enum Stage { WaitFrame, Process, Render, Swap, EmuWaitRender, EmuAudio, Upload, Opaque, Punch, ModVol, SortGen, Trans, Bind, Unbind, Stages };
++enum Count { Started, Dropped, Drawn, Dupes, DOp, DPt, DTr, DMv, SameOp, SameTr, Verts, Idx, TexUp, Culled, Keys, Bnd, Prg, Tpm, Sci, Stn, Bln, Cul, Dep, Uni, Hidden, Counts };
++extern std::atomic<uint32_t> us[Stages], mx[Stages], n[Counts];
++inline uint64_t now() { timespec t; clock_gettime(CLOCK_MONOTONIC,&t); return t.tv_sec*1000000ull+t.tv_nsec/1000; }
++struct Scope { Stage s; uint64_t t; Scope(Stage s):s(s),t(now()){} ~Scope(){ uint32_t d=now()-t; us[s]+=d; if(d>mx[s]) mx[s]=d; } };
++extern uint32_t changed;	// what changed since the last draw: 1 program 2 texture 4 texture parameter 8 cull 16 other
++extern uint32_t costNs[32][2];
++inline uint64_t nowNs() { timespec t; clock_gettime(CLOCK_MONOTONIC,&t); return t.tv_sec*1000000000ull+t.tv_nsec; }
++inline uint64_t cpuUs() { timespec t; clock_gettime(CLOCK_THREAD_CPUTIME_ID,&t); return t.tv_sec*1000000ull+t.tv_nsec/1000; }
++extern std::atomic<uint32_t> renderCpu;
++void sampleThread(int which);
++void tick();
++}
++#define CAB_CAT2(a,b) a##b
++#define CAB_CAT(a,b) CAB_CAT2(a,b)
++#define CAB_SCOPE(s) cab::Scope CAB_CAT(cab_,__LINE__)(cab::s)
++#define CAB_COUNT(c) (++cab::n[cab::c], cab::changed |= cab::c == cab::Prg ? 1 : cab::c == cab::Bnd ? 2 : cab::c == cab::Tpm ? 4 : cab::c == cab::Cul ? 8 : cab::c >= cab::Sci && cab::c <= cab::Uni ? 16 : 0)
++#define CAB_ADD(c,v) (cab::n[cab::c]+=(v))
++#else
++#define CAB_SCOPE(s)
++#define CAB_COUNT(c)
++#define CAB_ADD(c,v)
++#endif
+diff --git a/core/hw/pvr/Renderer_if.cpp b/core/hw/pvr/Renderer_if.cpp
+index 7b7e27c..f4166bd 100644
+--- a/core/hw/pvr/Renderer_if.cpp
++++ b/core/hw/pvr/Renderer_if.cpp
+@@ -5,6 +5,8 @@
+ #include "hw/mem/_vmem.h"
+ #include "cheats.h"
+ #include "spg.h"
++#include "cabprof.h"
++#include "pipeline.h"
+ 
+ /*
+ 
+@@ -75,7 +77,6 @@ bool renderer_changed = false;	// Signals the renderer interface to switch rende
+ 
+ #if !defined(TARGET_NO_THREADS)
+ cResetEvent rs;
+-cResetEvent re;
+ #endif
+ extern cResetEvent frame_finished;
+ static bool swap_pending;
+@@ -156,24 +157,122 @@ void rend_term_renderer()
+ 	}
+ }
+ 
+-bool rend_frame(TA_context* ctx, bool draw_osd)
++// Create the renderer, again if needed, on the thread that has the GL context
++static void rend_check_renderer()
+ {
+    if (renderer_changed || renderer == NULL)
+    {
+-	  renderer_changed = false;
++	  pipe::rendererLock.lock();
+ 	  if (renderer != NULL)
+ 		 rend_term_renderer();
+ 	  rend_create_renderer();
+ 	  rend_init_renderer();
++	  renderer_changed = false;
++	  pipe::rendererLock.unlock();
+    }
+-   bool proc = renderer->Process(ctx);
++}
++
++void gl_RunTexCmds(TA_context *ctx);
++
++#ifdef CABCOMPARE
++#include <GLES3/gl3.h>
++#include <android/log.h>
++#include <cstdlib>
++bool cabNoBatch;
++extern bool ta_parse_vdrc(TA_context* ctx);
++// Draw sampled frames in the original order as well, and compare the pictures
++static void compareFrame(TA_context *ctx)
++{
++	extern int cabFlags;
++	static const struct { int flags; const char *name; } modes[] = { { 0, "control" }, { 255+512, "exact + compact" }, { 1023, "+ seams" } };
++	enum { N = sizeof(modes) / sizeof(modes[0]) };
++	static u32 count, seen[N], bad[N], worstPix[N]; static u64 sum[N]; static std::vector<u8> pic[2];
++	if (ctx->rend.isRTT || ctx->rend.isRenderFramebuffer || count++ % 12 != 0) return;
++	const size_t size = 640 * 480 * 4;
++	pipe::rendererLock.lock();
++	// reference first, then each mode on the same frame
++	for (int i = -1; i < N; i++)
++	{
++		const int flags = i < 0 ? 0 : modes[i].flags;
++		cabNoBatch = flags == 0;
++		cabFlags = flags;
++		*ctx->rend.global_param_op.head() = ctx->bgp;
++		ctx->rend.Overrun = false;
++		renderer->Process(ctx);
++		gl_RunTexCmds(ctx);
++		renderer->Render();
++		std::vector<u8>& out = pic[i >= 0];
++		out.resize(size);
++		glPixelStorei(GL_PACK_ALIGNMENT, 1);
++		glReadPixels(0, 0, 640, 480, GL_RGBA, GL_UNSIGNED_BYTE, out.data());
++		{
++			// remember the order the translucent polygons were drawn in
++			static std::vector<std::pair<u32,float>> ref; static std::vector<u32> refCount; static int shown;
++			std::vector<std::pair<u32,float>> cur; std::vector<u32> cc;
++			for (int k = 0; k < ctx->rend.global_param_tr.used(); k++) { const PolyParam& q = ctx->rend.global_param_tr.head()[k]; if (q.count > 2) { cur.push_back({ ctx->rend.idx.head()[q.first], q.zvZ }); cc.push_back(q.count); } }
++			if (i < 0) { ref = cur; refCount = cc; }
++			else if (modes[i].flags == 2 && shown < 12 && ref != cur)
++			{
++				shown++;
++				size_t k = 0; while (k < ref.size() && k < cur.size() && ref[k] == cur[k]) k++;
++				const RenderPass& rp = *ctx->rend.render_passes.head();
++				__android_log_print(ANDROID_LOG_INFO, "CABORD", "drawn %zu vs %zu, first difference at %zu, passes %d autosort %d presorted %d tr_count %u", ref.size(), cur.size(), k, ctx->rend.render_passes.used(), rp.autosort, rp.presorted, rp.tr_count);
++				for (size_t j = k; j < k + 4 && j < ref.size() && j < cur.size(); j++)
++					__android_log_print(ANDROID_LOG_INFO, "CABORD", "   original vtx %u count %u z %.9g | mine vtx %u count %u z %.9g", ref[j].first, refCount[j], ref[j].second, cur[j].first, cc[j], cur[j].second);
++			}
++		}
++		if (i < 0) continue;
++		u32 pix = 0;
++		for (size_t p = 0; p < size; p += 4)
++			if ((*(u32 *)&pic[0][p] ^ *(u32 *)&pic[1][p]) & 0xffffff) pix++;
++		if (i == 2 && pix > 0)
++		{
++			static int saved;
++			if (saved < 4)
++			{
++				for (int k = 0; k < 2; k++)
++				{
++					char n[160]; snprintf(n, sizeof n, "/storage/emulated/0/Android/data/com.retroarch.ra32/files/cmp%d%c.raw", saved, k ? 'b' : 'a');
++					FILE *f = fopen(n, "wb"); if (f) { fwrite(pic[k].data(), 1, size, f); fclose(f); }
++				}
++				saved++;
++			}
++		}
++		seen[i]++; bad[i] += pix != 0; sum[i] += pix; worstPix[i] = std::max(worstPix[i], pix);
++	}
++	cabNoBatch = false;
++	cabFlags = 1023;
++	pipe::rendererLock.unlock();
++	if (seen[0] % 20 == 0)
++		for (int i = 0; i < N; i++)
++			__android_log_print(ANDROID_LOG_INFO, "CABCMP", "%-36s %u of %u frames differ, worst %u px, mean %u px", modes[i].name, bad[i], seen[i], worstPix[i], (u32)(sum[i] / seen[i]));
++}
++#endif
++
++bool rend_frame(TA_context* ctx, bool draw_osd)
++{
++   rend_check_renderer();
++   bool proc;
+ #if !defined(TARGET_NO_THREADS)
+-   if (settings.rend.ThreadedRendering && (!proc || (!ctx->rend.isRenderFramebuffer && !ctx->rend.isRTT)))
+-	   // If rendering to texture, continue locking until the frame is rendered
+-      re.Set();
++   if (settings.rend.ThreadedRendering && !ctx->rend.isRenderFramebuffer)
++      proc = ctx->ready;		// already done by the parser thread
++   else
+ #endif
++   { CAB_SCOPE(Process); proc = renderer->Process(ctx); }
++   gl_RunTexCmds(ctx);
+    
+-   bool do_swp = proc && renderer->Render();
++   bool do_swp;
++#ifdef CABPROF
++   const uint64_t cpu0 = cab::cpuUs();
++#endif
++   { CAB_SCOPE(Render); do_swp = proc && renderer->Render(); }
++#ifdef CABPROF
++   cab::renderCpu += cab::cpuUs() - cpu0;
++#endif
++#ifdef CABCOMPARE
++   if (proc) compareFrame(ctx);
++#endif
++   CAB_COUNT(Drawn);
+ 
+    return do_swp;
+ }
+@@ -183,6 +282,12 @@ bool rend_single_frame(void)
+ 	while (true)
+ 	{
+ 		//wait render start only if no frame pending
++		if (settings.rend.ThreadedRendering)
++		{
++			rend_check_renderer();
++			if (_pvrrc == NULL)
++				_pvrrc = DequeueRender();
++		}
+ 		if (_pvrrc == NULL)
+ 		{
+ 			do
+@@ -190,7 +295,9 @@ bool rend_single_frame(void)
+ #if !defined(TARGET_NO_THREADS)
+ 				if (settings.rend.ThreadedRendering)
+ 				{
+-					if (!rs.Wait(100))
++					bool got;
++					{ CAB_SCOPE(WaitFrame); got = rs.Wait(100); }
++					if (!got)
+ 						return false;
+ 					if (do_swap)
+ 					{
+@@ -220,9 +327,6 @@ bool rend_single_frame(void)
+ 		swap_pending = do_swp && !_pvrrc->rend.isRenderFramebuffer && FB_R_SOF1 != FB_W_SOF1
+ 				 && settings.rend.ThreadedRendering && settings.rend.DelayFrameSwapping;
+ 
+-		if (settings.rend.ThreadedRendering && _pvrrc->rend.isRTT)
+-			re.Set();
+-
+ 		//clear up & free data ..
+ 		FinishRender(_pvrrc);
+ 		_pvrrc=0;
+@@ -274,13 +378,11 @@ void rend_start_render(void)
+          max_mvo              = std::max(max_mvo,  ctx->rend.global_param_mvo.used());
+          max_modt             = std::max(max_modt, ctx->rend.modtrig.used());
+ 
++         palette_update();	// before the parser can see the frame
+          if (QueueRender(ctx))
+          {
+-            palette_update();
+ #if !defined(TARGET_NO_THREADS)
+-            if (settings.rend.ThreadedRendering)
+-            	rs.Set();
+-            else
++            if (!settings.rend.ThreadedRendering)
+ #endif
+             	rend_single_frame();
+             pend_rend = true;
+@@ -301,7 +403,7 @@ void rend_end_render(void)
+    {
+ #if !defined(TARGET_NO_THREADS)
+ 	   if (settings.rend.ThreadedRendering)
+-		   re.Wait();
++	   pipe::waitParsed();
+ 	   else
+ #endif
+ 		  if(renderer != NULL)
+@@ -315,7 +417,7 @@ void rend_cancel_emu_wait()
+ 	if (settings.rend.ThreadedRendering)
+ 	{
+ 		rs.Set();
+-		re.Set();
++		pipe::cancelWait();
+ 	}
+ #endif
+ 	frame_finished.Set();
+diff --git a/core/hw/pvr/pipeline.cpp b/core/hw/pvr/pipeline.cpp
+new file mode 100644
+index 0000000..368642d
+--- /dev/null
++++ b/core/hw/pvr/pipeline.cpp
+@@ -0,0 +1,189 @@
++#include "pipeline.h"
++#include "ta_ctx.h"
++#include "Renderer_if.h"
++#include "cabprof.h"
++#include <atomic>
++#include <condition_variable>
++#include <chrono>
++#include <deque>
++#include <mutex>
++#include <thread>
++
++extern bool renderer_changed;
++#if !defined(TARGET_NO_THREADS)
++extern cResetEvent rs;
++#endif
++
++namespace pipe {
++using Clock = std::chrono::steady_clock;
++using std::chrono::milliseconds;
++
++cMutex rendererLock;
++
++struct State {
++	std::mutex m;
++	std::condition_variable cv;
++	std::deque<TA_context *> toParse, toRender;
++	int inFlight = 0;
++	bool parsing = false;		// the parser holds a frame and may touch emulated memory
++	u32 queued = 0, parsed = 0;	// frame numbers
++	u32 exclusive = 0;			// this frame uses the texture cache while rendering. Don't parse until it's done.
++	bool cancelled = false;
++	Clock::time_point lastSlack;
++	std::thread thread;
++	bool quit = false;
++};
++static State& st = *new State;
++
++static bool exclusiveFrame(const TA_context *ctx) { return ctx->rend.isRTT || ctx->rend.isRenderFramebuffer; }
++
++static void parserThread()
++{
++#ifdef CABPROF
++	cab::sampleThread(2);
++#endif
++	std::unique_lock<std::mutex> lk(st.m);
++	while (true)
++	{
++		st.cv.wait(lk, [] { return st.quit || (!st.toParse.empty() && st.exclusive == 0); });
++		if (st.quit)
++			return;
++		TA_context *ctx = st.toParse.front();
++		st.toParse.pop_front();
++		st.parsing = true;
++		lk.unlock();
++
++		const bool exclusive = exclusiveFrame(ctx);
++		ctx->ready = false;
++		if (!ctx->rend.isRenderFramebuffer)
++		{
++			CAB_SCOPE(Process);
++			rendererLock.lock();
++			// The render thread creates the renderer. Until then there's nothing to draw with.
++			if (renderer != nullptr && !renderer_changed)
++				ctx->ready = renderer->Process(ctx);
++			rendererLock.unlock();
++		}
++
++		lk.lock();
++		st.parsing = false;
++		if (exclusive)
++			st.exclusive = ctx->frame;
++		else
++			st.parsed = ctx->frame;
++		st.toRender.push_back(ctx);
++		st.cv.notify_all();
++		rs.Set();
++	}
++}
++
++bool queue(TA_context *ctx)
++{
++	std::unique_lock<std::mutex> lk(st.m);
++	if (!st.thread.joinable())
++	{
++		st.quit = false;
++		st.thread = std::thread(parserThread);
++	}
++	CAB_COUNT(Started);
++	// Pipeline full. If the audio buffer was full recently then there's time to wait for the display,
++	// otherwise we're running late and have to skip a frame. Frames rendered to a texture are needed later.
++	if (st.inFlight >= MaxFrames && (exclusiveFrame(ctx) || Clock::now() - st.lastSlack < milliseconds(60)))
++	{
++		CAB_SCOPE(EmuWaitRender);
++		st.cv.wait_for(lk, milliseconds(20), [] { return st.inFlight < MaxFrames || st.cancelled; });
++	}
++	if (st.inFlight >= MaxFrames)
++	{
++		CAB_COUNT(Dropped);
++		return false;
++	}
++	ctx->frame = ++st.queued;
++	if (ctx->frame == 0)
++		ctx->frame = ++st.queued;
++	memcpy(ctx->regs, pvr_regs, sizeof(ctx->regs));
++#ifdef CABCOMPARE
++	ctx->bgp = *ctx->rend.global_param_op.head();
++#endif
++	st.inFlight++;
++	st.cancelled = false;
++	st.toParse.push_back(ctx);
++	st.cv.notify_all();
++	return true;
++}
++
++void waitParsed()
++{
++	CAB_SCOPE(EmuWaitRender);
++	std::unique_lock<std::mutex> lk(st.m);
++	st.cv.wait(lk, [] { return (s32)(st.parsed - st.queued) >= 0 || st.cancelled; });
++}
++
++void audioBlocked(u32 us)
++{
++	if (us < 1000)
++		return;
++	std::lock_guard<std::mutex> lk(st.m);
++	st.lastSlack = Clock::now();
++}
++
++TA_context *next()
++{
++	std::lock_guard<std::mutex> lk(st.m);
++	if (st.toRender.empty())
++		return nullptr;
++	TA_context *ctx = st.toRender.front();
++	st.toRender.pop_front();
++	return ctx;
++}
++
++void rendered(TA_context *ctx)
++{
++	{
++		std::lock_guard<std::mutex> lk(st.m);
++		if (st.exclusive == ctx->frame)
++		{
++			st.exclusive = 0;
++			st.parsed = ctx->frame;
++		}
++		st.inFlight--;
++	}
++	st.cv.notify_all();
++}
++
++void stop()
++{
++	{
++		std::lock_guard<std::mutex> lk(st.m);
++		st.quit = true;
++	}
++	st.cv.notify_all();
++	if (st.thread.joinable())
++		st.thread.join();
++	for (auto *q : { &st.toParse, &st.toRender })
++	{
++		for (TA_context *ctx : *q)
++			tactx_Recycle(ctx);
++		q->clear();
++	}
++	st.inFlight = 0;
++	st.exclusive = 0;
++	st.parsed = st.queued;
++}
++
++void cancelWait()
++{
++	{
++		std::lock_guard<std::mutex> lk(st.m);
++		st.cancelled = true;
++	}
++	st.cv.notify_all();
++}
++
++void waitIdle()
++{
++	std::unique_lock<std::mutex> lk(st.m);
++	// Frames behind an exclusive one can't be parsed until this thread renders it: they stay queued.
++	st.cv.wait(lk, [] { return !st.parsing && (st.toParse.empty() || st.exclusive != 0); });
++}
++}
+diff --git a/core/hw/pvr/pipeline.h b/core/hw/pvr/pipeline.h
+new file mode 100644
+index 0000000..c577677
+--- /dev/null
++++ b/core/hw/pvr/pipeline.h
+@@ -0,0 +1,26 @@
++#pragma once
++// Threaded rendering pipeline: emulator -> scene parser -> renderer (the frontend's thread).
++// Up to pipe::MaxFrames frames can be in flight, so uneven pacing doesn't cost frames.
++#include "types.h"
++struct TA_context;
++
++namespace pipe {
++enum { MaxFrames = 3 };
++
++// Emulator thread
++bool queue(TA_context *ctx);		// false if the frame has to be dropped
++void waitParsed();					// until the last queued frame no longer needs emulated memory
++void audioBlocked(u32 us);			// how long the last audio write waited: tells whether we're ahead
++
++// Render thread
++TA_context *next();					// a parsed frame, or null
++void rendered(TA_context *ctx);
++
++// Any thread
++void cancelWait();					// release a waiting emulator thread
++void stop();						// end the parser thread. The emulator must have ended.
++void waitIdle();					// until nothing is being parsed. The emulator must be stopped.
++
++// Held while parsing and while the renderer is created or destroyed
++extern cMutex rendererLock;
++}
+diff --git a/core/hw/pvr/ta_batch.h b/core/hw/pvr/ta_batch.h
+new file mode 100644
+index 0000000..74cbd90
+--- /dev/null
++++ b/core/hw/pvr/ta_batch.h
+@@ -0,0 +1,463 @@
++#pragma once
++// Draw call batching for slow GL drivers. Included by ta_vtx.cpp.
++//
++// Reorders polygons so that ones drawn with identical state are adjacent, and make_index() can
++// merge them into a single strip. A polygon only ever moves ahead of polygons it cannot affect:
++// their screen bounding boxes are disjoint or, for ordinary opaque polygons, their depth ranges
++// are. The resulting picture is therefore the same as with the original order.
++#include <cstring>
++#include <vector>
++#include <unordered_map>
++#ifdef __ARM_NEON
++#include <arm_neon.h>
++#endif
++
++namespace batch {
++
++struct Box { float x0, y0, z0, x1, y1, z1; };
++
++struct Key
++{
++	u32 a, b, c, d;
++	bool operator==(const Key& o) const { return a == o.a && b == o.b && c == o.c && d == o.d; }
++};
++struct KeyHash { size_t operator()(const Key& k) const { return ((k.a * 31 + k.b) * 0x9E3779B1u ^ k.c) * 31 + k.d; } };
++
++// Everything SetGPState() looks at except the culling mode, and nothing else
++static Key makeKey(const PolyParam& p, bool opaque)
++{
++	Key k = {};
++	k.a = (p.pcw.Texture << 0) | (p.pcw.Offset << 1) | (p.pcw.Gouraud << 2) | ((p.pcw.Shadow != 0) << 3)
++		| (p.isp.ZWriteDis << 6) | (p.isp.DepthMode << 7);
++	TSP t = p.tsp;
++	if (opaque)
++		t.SrcInstr = t.DstInstr = 0;	// blending is off
++	t.SrcSelect = t.DstSelect = 0;		// not emulated by the GL renderer
++	if (!p.pcw.Texture)
++	{
++		t.TexU = t.TexV = t.ShadInstr = t.MipMapD = t.SupSample = t.FilterMode = 0;
++		t.ClampU = t.ClampV = t.FlipU = t.FlipV = t.IgnoreTexA = 0;
++	}
++	k.b = t.full;
++	k.c = p.pcw.Texture ? p.tcw.full : 0;
++	k.d = p.tileclip;
++	return k;
++}
++
++struct Entry
++{
++	Box box;
++	float d0[4], d1[4];		// extent along x + y, x - y, 2x + y, 2x - y
++	float a, b, c;			// if flat: z = ax + by + c
++	bool valid, flat, simpleDepth;
++	const Vertex *v;
++	u32 count;
++	int next;
++};
++struct Batch { Box box; Key key; int head, tail; u32 cull; };	// cull: modes that give the right result, 1 << CullMode	// head -1: moved elsewhere
++
++static inline bool apart2d(const Box& a, const Box& b)
++{
++	return a.x1 < b.x0 || b.x1 < a.x0 || a.y1 < b.y0 || b.y1 < a.y0;
++}
++static inline bool apartZ(const Box& a, const Box& b)
++{
++	// leave room for the rounding of the depth buffer: equal depths depend on the order
++	return a.z1 * 1.0001f + 4e-6f < b.z0 || b.z1 * 1.0001f + 4e-6f < a.z0;
++}
++
++// Extra bounds for a better overlap test than with boxes only
++static void outline(Entry& e, bool valid)
++{
++	e.flat = false;
++	e.valid = valid;
++	if (!valid)
++	{
++		for (int k = 0; k < 4; k++)
++		{
++			e.d0[k] = -1e30f;
++			e.d1[k] = 1e30f;
++		}
++		return;
++	}
++#ifdef __ARM_NEON
++	float32x4_t lo = vdupq_n_f32(1e30f), hi = vdupq_n_f32(-1e30f);
++	static const float fx[4] = { 1, 1, 2, 2 }, fy[4] = { 1, -1, 1, -1 };
++	const float32x4_t vx = vld1q_f32(fx), vy = vld1q_f32(fy);
++	for (u32 i = 0; i < e.count; i++)
++	{
++		const float32x4_t d = vmlaq_n_f32(vmulq_n_f32(vx, e.v[i].x), vy, e.v[i].y);
++		lo = vminq_f32(lo, d);
++		hi = vmaxq_f32(hi, d);
++	}
++	vst1q_f32(e.d0, lo);
++	vst1q_f32(e.d1, hi);
++#else
++	for (int k = 0; k < 4; k++)
++	{
++		e.d0[k] = 1e30f;
++		e.d1[k] = -1e30f;
++		for (u32 i = 0; i < e.count; i++)
++		{
++			const float d = e.v[i].x * (k < 2 ? 1 : 2) + e.v[i].y * ((k & 1) ? -1 : 1);
++			e.d0[k] = std::min(e.d0[k], d);
++			e.d1[k] = std::max(e.d1[k], d);
++		}
++	}
++#endif
++	if (!e.simpleDepth)
++		return;
++	// Depth (1/w) is linear on screen. Find the plane through the largest of the first triangles.
++	const Vertex *v = e.v;
++	u32 best = 0;
++	float bestArea = 0.f;
++	for (u32 i = 0; i + 2 < e.count && i < 6; i++)
++	{
++		const float area = fabsf((v[i + 1].x - v[i].x) * (v[i + 2].y - v[i].y) - (v[i + 2].x - v[i].x) * (v[i + 1].y - v[i].y));
++		if (area > bestArea)
++		{
++			bestArea = area;
++			best = i;
++		}
++	}
++	if (bestArea < 4.f)
++		return;
++	v += best;
++	const double ux = v[1].x - (double)v[0].x, uy = v[1].y - (double)v[0].y, uz = v[1].z - (double)v[0].z;
++	const double wx = v[2].x - (double)v[0].x, wy = v[2].y - (double)v[0].y, wz = v[2].z - (double)v[0].z;
++	const double det = ux * wy - wx * uy;
++	e.a = (float)((uz * wy - wz * uy) / det);
++	e.b = (float)((ux * wz - wx * uz) / det);
++	e.c = (float)(v[0].z - (double)e.a * v[0].x - (double)e.b * v[0].y);
++	for (u32 i = 0; i < e.count; i++)
++		if (fabsf(e.a * e.v[i].x + e.b * e.v[i].y + e.c - e.v[i].z) > 2e-5f * e.v[i].z + 1e-6f)
++			return;
++	e.flat = true;
++}
++
++// All of b strictly in front of or behind the plane of a. The margin covers the rounding of the depth buffer.
++static bool oneSide(const Entry& a, const Entry& b)
++{
++	if (!a.flat)
++		return false;
++	bool front = false, behind = false;
++	for (u32 i = 0; i < b.count; i++)
++	{
++		const float z = b.v[i].z, plane = a.a * b.v[i].x + a.b * b.v[i].y + a.c;
++		const float margin = std::max(fabsf(plane), z) * 1.5e-4f + 5e-6f;
++		if (z > plane + margin)
++			front = true;
++		else if (z < plane - margin)
++			behind = true;
++		else
++			return false;
++		if (front && behind)
++			return false;
++	}
++	return true;
++}
++
++// The order only matters where depths are equal. If b isn't close to the plane of a then
++// that's at most a seam, less than a pixel wide, where they meet or cross.
++static bool crosses(const Entry& a, const Entry& b)
++{
++	if (!a.flat)
++		return false;
++	bool far0 = false, far1 = false;
++	for (u32 i = 0; i < b.count; i++)
++	{
++		const float z = b.v[i].z, plane = a.a * b.v[i].x + a.b * b.v[i].y + a.c;
++		const bool far2 = fabsf(z - plane) > std::max(fabsf(plane), z) * 2e-3f + 2e-5f;
++		if (i >= 2 && !far0 && !far1 && !far2)
++			return false;	// this triangle is (nearly) in the plane
++		far0 = far1;
++		far1 = far2;
++	}
++	return true;
++}
++
++// Is there a line along a side of a, with a on one side and b on the other? They may share an edge.
++static bool sideBySide(const Entry& a, const Entry& b)
++{
++	const u32 n = a.count;
++	const u32 sides[4][2] = { { 0, 1 }, { n - 2, n - 1 }, { 0, (n - 1) & ~1u }, { 1, ((n - 2) & ~1u) + 1 } };
++	for (int s = 0; s < 4; s++)
++	{
++		const Vertex& p = a.v[sides[s][0]];
++		const Vertex& q = a.v[sides[s][1]];
++		float nx = p.y - q.y, ny = q.x - p.x;
++		const float len = fabsf(nx) + fabsf(ny);
++		if (len < 1.f)
++			continue;
++		const float eps = len * 0.06f;	// pixels, about the precision of the GPU
++		bool pos = false, neg = false;
++		for (u32 i = 0; i < n && !(pos && neg); i++)
++		{
++			const float d = (a.v[i].x - p.x) * nx + (a.v[i].y - p.y) * ny;
++			pos |= d > eps;
++			neg |= d < -eps;
++		}
++		if (pos == neg)
++			continue;
++		if (neg)
++		{
++			nx = -nx;
++			ny = -ny;
++		}
++		bool separate = true;
++		for (u32 i = 0; i < b.count && separate; i++)
++			separate = (b.v[i].x - p.x) * nx + (b.v[i].y - p.y) * ny < eps;
++		if (separate)
++			return true;
++	}
++	return false;
++}
++
++static bool apart(const Entry& a, const Entry& b)
++{
++	if (apart2d(a.box, b.box))
++		return true;
++	if (CABF(128))
++		for (int k = 0; k < 4; k++)
++			if (a.d1[k] + 0.2f < b.d0[k] || b.d1[k] + 0.2f < a.d0[k])
++				return true;
++	if (!CABF(8) || !a.simpleDepth || !b.simpleDepth)
++		return false;
++	if (apartZ(a.box, b.box) || (CABF(128) && (oneSide(a, b) || oneSide(b, a))))
++		return true;
++	return CABF(256) && a.valid && b.valid && (crosses(a, b) || crosses(b, a) || sideBySide(a, b) || sideBySide(b, a));
++}
++
++// true if the order of e and the polygons of this batch matters
++static bool clash(const std::vector<Entry>& entries, const Entry& e, const Batch& o)
++{
++	if (o.head == -1 || apart2d(e.box, o.box))
++		return false;
++	for (int q = o.head; q != -1; q = entries[q].next)
++		if (!apart(e, entries[q]))
++			return true;
++	return false;
++}
++
++static Box bounds(const Vertex *v, u32 count, bool& valid)
++{
++	Box b;
++#ifdef __ARM_NEON
++	// x, y, z and a colour that gets ignored
++	float32x4_t lo = vdupq_n_f32(1e30f), hi = vdupq_n_f32(-1e30f);
++	for (u32 i = 0; i < count; i++)
++	{
++		const float32x4_t p = vld1q_f32(&v[i].x);
++		lo = vminq_f32(lo, p);		// NaN if either is
++		hi = vmaxq_f32(hi, p);
++	}
++	float l[4], h[4];
++	vst1q_f32(l, lo);
++	vst1q_f32(h, hi);
++	b = { l[0], l[1], l[2], h[0], h[1], h[2] };
++	valid = b.x0 > -1e29f && b.y0 > -1e29f && b.z0 >= 0.f && b.x1 < 1e29f && b.y1 < 1e29f && b.z1 < 1e29f;
++	if (valid || count == 0)
++		return b;
++#endif
++	valid = true;
++	b = { 1e30f, 1e30f, 1e30f, -1e30f, -1e30f, -1e30f };
++	for (u32 i = 0; i < count; i++)
++	{
++		if (is_vertex_inf(v[i]))
++		{
++			valid = false;
++			continue;	// make_index() drops these
++		}
++		b.x0 = std::min(b.x0, v[i].x); b.x1 = std::max(b.x1, v[i].x);
++		b.y0 = std::min(b.y0, v[i].y); b.y1 = std::max(b.y1, v[i].y);
++		b.z0 = std::min(b.z0, v[i].z); b.z1 = std::max(b.z1, v[i].z);
++	}
++	return b;
++}
++
++enum Facing { Mixed, Shown, Hidden };
++
++
++// Is every triangle of a strip shown, or hidden, by its culling mode? Mixed if it's too close to call.
++static Facing facing(const Vertex *v, u32 count, u32 cullMode, const Box& b)
++{
++	// The GPU rounds coordinates to a fraction of a pixel and so do floats when they're large
++	const float extent = (b.x1 - b.x0) + (b.y1 - b.y0);
++	const float magnitude = std::max(std::max(fabsf(b.x0), fabsf(b.x1)), std::max(fabsf(b.y0), fabsf(b.y1)));
++	const float margin = extent * (0.15f + magnitude * 1e-6f) + 0.05f;
++	float sign = cullMode == 2 ? 1.f : -1.f;	// 2: cull if negative, 3: cull if positive
++	bool shown = false, hidden = false;
++	float ax = v[1].x - v[0].x, ay = v[1].y - v[0].y;
++	for (u32 i = 2; i < count; i++)
++	{
++		const float bx = v[i].x - v[i - 1].x, by = v[i].y - v[i - 1].y;
++		const float area = (ax * by - bx * ay) * sign;
++		if (area > margin)
++			shown = true;
++		else if (area < -margin)
++			hidden = true;
++		else if (!((ax == 0.f && ay == 0.f) || (bx == 0.f && by == 0.f) || (ax + bx == 0.f && ay + by == 0.f)))
++			return Mixed;	// not just a repeated vertex
++		if (shown && hidden)
++			return Mixed;
++		ax = bx;
++		ay = by;
++		sign = -sign;
++	}
++	return shown ? Shown : Hidden;
++}
++
++static float sortDepth(const Vertex *v, u32 count)	// same key as SortPParams()
++{
++	u32 first = 0, last = count;
++	while (first < last && is_vertex_inf(v[first])) first++;
++	while (last > first && is_vertex_inf(v[last - 1])) last--;
++	if (last - first < 2)
++		return 0.f;
++	u32 z = 0xFFFFFFFF;
++	for (u32 i = first; i < last; i++)
++	{
++		u32 bits;
++		memcpy(&bits, &v[i].z, sizeof(bits));
++		z = std::min(z, bits);
++	}
++	float f;
++	memcpy(&f, &z, sizeof(f));
++	return f;
++}
++
++// first..end: polygons of one list and pass, before make_index()
++static void reorder(const List<PolyParam> *polys, int first, int end, bool opaque, bool sort, bool cull, rend_context *ctx)
++{
++	static std::vector<PolyParam> in;
++	static std::vector<Entry> entries;
++	static std::vector<Batch> batches;
++	static std::unordered_map<Key, int, KeyHash> known;	// last batch for this key
++
++	const int n = end - first;
++	if (n < 2)
++		return;
++	PolyParam *pp = &polys->head()[first];
++	const Vertex *vtx = ctx->verts.head();
++	if (sort)
++	{
++		for (int i = 0; i < n; i++)
++			pp[i].zvZ = sortDepth(vtx + pp[i].first, pp[i].count);
++		std::stable_sort(pp, pp + n, [](const PolyParam& a, const PolyParam& b) { return a.zvZ < b.zvZ; });
++	}
++	in.assign(pp, pp + n);
++	entries.resize(n);
++	batches.clear();
++	known.clear();
++
++	float cx0 = -1e30f, cy0 = -1e30f, cx1 = 1e30f, cy1 = 1e30f;
++	if (cull && CABF(4) && !ctx->isRTT && !settings.rend.WideScreen && SCALER_CTL.hscale == 0 && SCALER_CTL.vscalefactor == 0x400)
++	{
++		cx0 = (float)ctx->fb_X_CLIP.min - 1; cx1 = (float)ctx->fb_X_CLIP.max + 2;
++		cy0 = (float)ctx->fb_Y_CLIP.min - 1; cy1 = (float)ctx->fb_Y_CLIP.max + 2;
++	}
++
++	for (int i = 0; i < n; i++)
++	{
++		PolyParam& p = in[i];
++		Entry& e = entries[i];
++		bool valid;
++		e.box = bounds(vtx + p.first, p.count, valid);
++		e.next = -1;
++		e.v = vtx + p.first;
++		e.count = p.count;
++		e.simpleDepth = opaque && !p.isp.ZWriteDis && (p.isp.DepthMode == 4 || p.isp.DepthMode == 6);
++		if (p.count < 3 || e.box.x1 < cx0 || e.box.x0 > cx1 || e.box.y1 < cy0 || e.box.y0 > cy1)
++		{
++			CAB_COUNT(Culled);
++			continue;		// draws nothing
++		}
++		const u32 mode = p.isp.CullMode < 2 ? 0 : p.isp.CullMode;
++		u32 cull = 1 << mode;
++		if (valid && e.box.z0 > 0.f && CABF(64))
++		{
++			const Facing f = facing(vtx + p.first, p.count, mode == 0 ? 2 : mode, e.box);
++			if (mode == 0)
++				// faces one way only: could be drawn with the culling mode that shows it
++				cull |= f == Shown ? 1 << 2 : f == Hidden ? 1 << 3 : 0;
++			else if (f == Hidden)
++			{
++				CAB_COUNT(Hidden);
++				continue;
++			}
++			else if (f == Shown)
++				cull |= 1;	// or without culling
++		}
++		outline(e, valid && e.box.z0 > 0.f);
++		const Key key = makeKey(p, opaque);
++		int target = -1;
++		auto it = known.find(key);
++		if (it != known.end() && CABF(32)
++				&& (cull & batches[it->second].cull) != 0)
++		{
++			const int last = it->second;
++			int b = (int)batches.size() - 1;
++			while (b > last && !clash(entries, e, batches[b]))
++				b--;
++			if (b == last)
++				target = b;		// this polygon can go up to the batch
++			else
++			{
++				// or the whole batch can come down to this polygon
++				Batch& from = batches[last];
++				bool free = true;
++				for (b = last + 1; b < (int)batches.size() && free; b++)
++					if (batches[b].head != -1 && !apart2d(from.box, batches[b].box))
++						for (int q = from.head; q != -1 && free; q = entries[q].next)
++							free = !clash(entries, entries[q], batches[b]);
++				if (free)
++				{
++					target = (int)batches.size();
++					const Batch moved = from;
++					from.head = -1;
++					batches.push_back(moved);
++					it->second = target;
++				}
++			}
++		}
++		if (target >= 0)
++		{
++			Batch& t = batches[target];
++			entries[t.tail].next = i;
++			t.tail = i;
++			t.cull &= cull;
++			t.box.x0 = std::min(t.box.x0, e.box.x0); t.box.x1 = std::max(t.box.x1, e.box.x1);
++			t.box.y0 = std::min(t.box.y0, e.box.y0); t.box.y1 = std::max(t.box.y1, e.box.y1);
++		}
++		else
++		{
++			known[key] = (int)batches.size();
++			batches.push_back({ e.box, key, i, i, cull });
++		}
++	}
++
++	if (opaque) CAB_ADD(Keys, known.size());
++	PolyParam *out = pp;
++	for (const Batch& b : batches)
++	{
++		if (b.head == -1)
++			continue;
++		PolyParam lead = in[b.head];
++		lead.isp.CullMode = (b.cull & 1) ? 0 : (b.cull & 4) ? 2 : 3;
++		for (int q = b.head; q != -1; q = entries[q].next)
++		{
++			*out = lead;		// identical state, so make_index() merges them
++			out->first = in[q].first;
++			out->count = in[q].count;
++			out++;
++		}
++	}
++	for (; out != pp + n; out++)
++	{
++		*out = in[0];
++		out->first = in[0].first;
++		out->count = 0;
++	}
++}
++
++}
+diff --git a/core/hw/pvr/ta_ctx.cpp b/core/hw/pvr/ta_ctx.cpp
+index 324be74..b28ac64 100644
+--- a/core/hw/pvr/ta_ctx.cpp
++++ b/core/hw/pvr/ta_ctx.cpp
+@@ -1,3 +1,5 @@
++#include "cabprof.h"
++#include "pipeline.h"
+ #include "ta_ctx.h"
+ #include "spg.h"
+ #include "oslib/oslib.h"
+@@ -121,6 +123,16 @@ bool QueueRender(TA_context* ctx)
+ 		return false;
+  	}
+ 
++#if !defined(TARGET_NO_THREADS)
++   if (settings.rend.ThreadedRendering)
++   {
++      if (pipe::queue(ctx))
++         return true;
++      tactx_Recycle(ctx);
++      return false;
++   }
++#endif
++
+    if (settings.pvr.SynchronousRendering)
+    {
+       //Try to limit speed to a "sane" level
+@@ -157,6 +169,7 @@ bool QueueRender(TA_context* ctx)
+    frame_finished.Reset();
+    mtx_rqueue.lock();
+ 	TA_context* old = rqueue;
++	memcpy(ctx->regs, pvr_regs, sizeof(ctx->regs));
+ 	rqueue=ctx;
+    mtx_rqueue.unlock();
+ 
+@@ -167,6 +180,15 @@ bool QueueRender(TA_context* ctx)
+ 
+ TA_context* DequeueRender(void)
+ {
++#if !defined(TARGET_NO_THREADS)
++   if (settings.rend.ThreadedRendering)
++   {
++      TA_context *ctx = pipe::next();
++      if (ctx != nullptr)
++         FrameCount++;
++      return ctx;
++   }
++#endif
+    mtx_rqueue.lock();
+ 	TA_context* rv = rqueue;
+    mtx_rqueue.unlock();
+@@ -188,6 +210,17 @@ bool rend_framePending(void)
+ 
+ void FinishRender(TA_context* ctx)
+ {
++#if !defined(TARGET_NO_THREADS)
++	if (settings.rend.ThreadedRendering)
++	{
++		if (ctx != nullptr)
++		{
++			pipe::rendered(ctx);
++			tactx_Recycle(ctx);
++		}
++		return;
++	}
++#endif
+ 	if (ctx != NULL)
+ 	{
+ 		verify(rqueue == ctx);
+@@ -230,7 +263,7 @@ TA_context* tactx_Alloc(void)
+ void tactx_Recycle(TA_context* poped_ctx)
+ {
+    mtx_pool.lock();
+-   if (ctx_pool.size()>2)
++   if (ctx_pool.size()>4)
+    {
+       poped_ctx->Free();
+       delete poped_ctx;
+@@ -238,6 +271,7 @@ void tactx_Recycle(TA_context* poped_ctx)
+    else
+    {
+       poped_ctx->Reset();
++      poped_ctx->texCmds.clear();
+       ctx_pool.push_back(poped_ctx);
+    }
+    mtx_pool.unlock();
+diff --git a/core/hw/pvr/ta_ctx.h b/core/hw/pvr/ta_ctx.h
+index befdad4..09f3e26 100644
+--- a/core/hw/pvr/ta_ctx.h
++++ b/core/hw/pvr/ta_ctx.h
+@@ -1,4 +1,5 @@
+ #pragma once
++#include <vector>
+ #include "ta.h"
+ #include "pvr_regs.h"
+ #include "helper_classes.h"
+@@ -26,6 +27,15 @@ struct Vertex
+ 	float u1,v1;
+ };
+ 
++// The part of Vertex the renderer needs, at the same offsets
++struct DrawVertex
++{
++	float x,y,z;
++	u8 col[4];
++	u8 vtx_spc[4];
++	float u,v;
++};
++
+ struct PolyParam
+ {
+ 	u32 first;		//entry index , holds vertex/pos data
+@@ -98,6 +108,7 @@ struct  tad_context
+ 
+ struct RenderPass {
+    bool autosort;
++	bool presorted;	// translucent polygons were already sorted by the TA parser
+ 	bool z_clear;
+ 	u32 op_count;
+ 	u32 mvo_count;
+@@ -158,6 +169,16 @@ struct rend_context
+ #define TA_DATA_SIZE (8 * 1024 * 1024)
+ 
+ //vertex lists
++// Texture change found by the parser, carried out by the thread that owns the GL context
++struct TexCmd
++{
++	enum Op { Upload, Delete, Palette } op;
++	u32 id;
++	int type, width, height;
++	bool mipmapped, mipmapsIncluded, first;
++	std::vector<u8> data;
++};
++
+ struct TA_context
+ {
+ 	u32 Address;
+@@ -168,6 +189,17 @@ struct TA_context
+ 	tad_context tad;
+ 	rend_context rend;
+ 
++	// Threaded rendering
++	u32 frame = 0;
++#ifdef CABCOMPARE
++	PolyParam bgp;
++#endif
++	bool ready = false;					// parsed and can be drawn
++	std::vector<DrawVertex> drawVerts;	// visible vertices in drawing order...
++	u32 drawVertCount = 0;				// ...or 0 if rend.verts must be used
++	std::vector<TexCmd> texCmds;		// texture changes to make before drawing this frame
++	alignas(8) u8 regs[0x2000];			// PVR registers when the render was started
++
+ 	
+ 	/*
+ 		Dreamcast games use up to 20k vtx, 30k idx, 1k (in total) parameters.
+diff --git a/core/hw/pvr/ta_vtx.cpp b/core/hw/pvr/ta_vtx.cpp
+index a233a62..9f6b53a 100644
+--- a/core/hw/pvr/ta_vtx.cpp
++++ b/core/hw/pvr/ta_vtx.cpp
+@@ -1411,6 +1411,15 @@ static bool is_vertex_inf(const Vertex& vtx)
+ 			|| std::isnan(vtx.z) || vtx.z < 0.f || vtx.z > 3.4e37f;
+ }
+ 
++#include "cabprof.h"
++#ifdef CABCOMPARE
++int cabFlags = 1023;
++#define CABF(x) (cabFlags & (x))
++#else
++#define CABF(x) true
++#endif
++#include "ta_batch.h"
++
+ //
+ // Create the vertex index, eliminating invalid vertices and merging strips when possible.
+ //
+@@ -1423,6 +1432,8 @@ static void make_index(const List<PolyParam> *polys, int first, int end, bool me
+ 	const PolyParam *end_poly = &polys->head()[end];
+ 	for (PolyParam *poly = &polys->head()[first]; poly != end_poly; poly++)
+ 	{
++		if (poly->count == 0)
++			continue;
+ 		int first_index;
+ 		bool dupe_next_vtx = false;
+ 		if (merge
+@@ -1542,6 +1553,43 @@ static void fix_texture_bleeding(const List<PolyParam> *list)
+ 
+ static bool UsingAutoSort(int pass_number);
+ 
++//
++// Copy the vertices that are drawn, in the order they are drawn, and point the index to the copies.
++// There's less to upload, and drivers don't have to deal with draws that use vertices from all over the buffer.
++//
++static void compact_vertices(TA_context *ctx, rend_context& rc)
++{
++	const u32 None = ~0u;
++	static std::vector<u32> moved;	// original -> new number
++	const u32 total = rc.verts.used();
++	moved.assign(total, None);
++	if (ctx->drawVerts.size() < total)
++		ctx->drawVerts.resize(total + total / 4 + 1);
++	const Vertex *in = rc.verts.head();
++	DrawVertex *out = ctx->drawVerts.data();
++	u32 *idx = rc.idx.head();
++	u32 count = 0;
++	// The background comes first and stays there: DrawModVols() uses its 4 vertices to darken the screen
++	for (; count < std::min(total, 4u); count++)
++	{
++		memcpy(&out[count], &in[count], sizeof(DrawVertex));
++		moved[count] = count;
++	}
++	for (const List<PolyParam> *list : { &rc.global_param_op, &rc.global_param_pt, &rc.global_param_tr })
++		for (const PolyParam *pp = list->head(), *end = pp + list->used(); pp != end; pp++)
++			for (u32 *p = idx + pp->first, *last = p + pp->count; p != last; p++)
++			{
++				u32& to = moved[*p];
++				if (to == None)
++				{
++					memcpy(&out[count], &in[*p], sizeof(DrawVertex));
++					to = count++;
++				}
++				*p = to;
++			}
++	ctx->drawVertCount = count;
++}
++
+ bool ta_parse_vdrc(TA_context* ctx)
+ {
+ 	bool rv=false;
+@@ -1590,17 +1638,34 @@ bool ta_parse_vdrc(TA_context* ctx)
+ 			{
+ 				RenderPass *render_pass = vd_rc.render_passes.Append();
+ 				render_pass->op_count = vd_rc.global_param_op.used();
++				// fix_texture_bleeding() needs the vertices of a polygon to be contiguous
++				#ifdef CABCOMPARE
++				extern bool cabNoBatch;
++				const bool batching = screen_height <= 480 && !cabNoBatch;
++#else
++				const bool batching = screen_height <= 480;
++#endif
++				const bool presort = batching && CABF(2) && UsingAutoSort(pass) && settings.pvr.Emulation.AlphaSortMode == 1;
++				const bool batch_tr = batching && CABF(2) && (presort || !UsingAutoSort(pass));
++				if (batching && CABF(1))
++					// the background polygon stays first
++					batch::reorder(&vd_rc.global_param_op, op_poly_count + (pass == 0), render_pass->op_count, true, false, true, &vd_rc);
+ 				make_index(&vd_rc.global_param_op, op_poly_count,
+ 						render_pass->op_count, true, &vd_rc);
+ 				op_poly_count = render_pass->op_count;
+ 				render_pass->mvo_count = vd_rc.global_param_mvo.used();
+ 				render_pass->pt_count = vd_rc.global_param_pt.used();
++				if (batching)
++					batch::reorder(&vd_rc.global_param_pt, pt_poly_count, render_pass->pt_count, false, false, true, &vd_rc);
+ 				make_index(&vd_rc.global_param_pt, pt_poly_count,
+ 						render_pass->pt_count, true, &vd_rc);
+ 				pt_poly_count = render_pass->pt_count;
+ 				render_pass->tr_count = vd_rc.global_param_tr.used();
++				if (batch_tr)
++					batch::reorder(&vd_rc.global_param_tr, tr_poly_count, render_pass->tr_count, false, presort, true, &vd_rc);
+ 				make_index(&vd_rc.global_param_tr, tr_poly_count,
+-						render_pass->tr_count, false, &vd_rc);
++						render_pass->tr_count, batch_tr && CABF(16), &vd_rc);
++				render_pass->presorted = presort;
+ 				tr_poly_count = render_pass->tr_count;
+ 				render_pass->mvo_tr_count = vd_rc.global_param_mvo_tr.used();
+ 				render_pass->autosort = UsingAutoSort(pass);
+@@ -1629,6 +1694,15 @@ bool ta_parse_vdrc(TA_context* ctx)
+    }
+ 
+ 
++	ctx->drawVertCount = 0;
++	if (rv && !overrun && screen_height <= 480 && CABF(512))
++	{
++		bool sortLater = false;	// per triangle sorting needs the original vertices
++		for (int i = 0; i < vd_rc.render_passes.used(); i++)
++			sortLater |= vd_rc.render_passes.head()[i].autosort && !vd_rc.render_passes.head()[i].presorted;
++		if (!sortLater)
++			compact_vertices(ctx, vd_rc);
++	}
+ 	vd_ctx->rend = vd_rc;
+ 	vd_ctx = 0;
+    ctx->rend_inuse.unlock();
+diff --git a/core/libretro/audiostream.cpp b/core/libretro/audiostream.cpp
+index a80c25e..80f4518 100644
+--- a/core/libretro/audiostream.cpp
++++ b/core/libretro/audiostream.cpp
+@@ -1,23 +1,31 @@
+-#include "types.h"
+-#include "emulator.h"
+-
+-#include <libretro.h>
+-
+-#define SAMPLE_COUNT 512
+-
+-extern retro_audio_sample_batch_t audio_batch_cb;
+-
+-void WriteSample(s16 r, s16 l)
+-{
+-   static SoundFrame Buffer[SAMPLE_COUNT];
+-   static u32 writePtr; // next sample index
+-   Buffer[writePtr].r = r;
+-   Buffer[writePtr].l = l;
+-
+-   if (++writePtr == SAMPLE_COUNT)
+-   {
+-      if ( dc_is_running() && (!settings.rend.ThreadedRendering || settings.aica.LimitFPS) )
+-         audio_batch_cb((const int16_t*)Buffer, SAMPLE_COUNT);
+-      writePtr = 0;
+-   }
+-}
++#include "types.h"
++#include "emulator.h"
++
++#include <libretro.h>
++#include "cabprof.h"
++#include "hw/pvr/pipeline.h"
++#include <chrono>
++
++#define SAMPLE_COUNT 512
++
++extern retro_audio_sample_batch_t audio_batch_cb;
++
++void WriteSample(s16 r, s16 l)
++{
++   static SoundFrame Buffer[SAMPLE_COUNT];
++   static u32 writePtr; // next sample index
++   Buffer[writePtr].r = r;
++   Buffer[writePtr].l = l;
++
++   if (++writePtr == SAMPLE_COUNT)
++   {
++      if ( dc_is_running() && (!settings.rend.ThreadedRendering || settings.aica.LimitFPS) )
++      {
++         CAB_SCOPE(EmuAudio);
++         const auto start = std::chrono::steady_clock::now();
++         audio_batch_cb((const int16_t*)Buffer, SAMPLE_COUNT);
++         pipe::audioBlocked((u32)std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() - start).count());
++      }
++      writePtr = 0;
++   }
++}
+diff --git a/core/libretro/libretro.cpp b/core/libretro/libretro.cpp
+index 96ca3f6..ed4d820 100644
+--- a/core/libretro/libretro.cpp
++++ b/core/libretro/libretro.cpp
+@@ -1,6 +1,8 @@
+ #include <chrono>
+ static long long cabinetMicros() { return std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
+ #include <cstdio>
++#include "cabprof.h"
++#include "hw/pvr/pipeline.h"
+ #include <cstdarg>
+ #include <math.h>
+ #include "types.h"
+@@ -216,6 +218,9 @@ u64 pixel_buffer_size = 512 * 1024 * 1024;	// Initial size 512 MB
+ 
+ static void *emu_thread_func(void *)
+ {
++#ifdef CABPROF
++   cab::sampleThread(1);
++#endif
+     emu_in_thread = true ;
+     while ( true )
+     {
+@@ -230,6 +235,7 @@ static void *emu_thread_func(void *)
+ 
+     	if (!performed_serialization && !reset_requested)
+     		break ;
++    	pipe::waitIdle();
+     	if (reset_requested)
+     	{
+     		dc_reset(false);
+@@ -238,6 +244,7 @@ static void *emu_thread_func(void *)
+     }
+ 
+ 	rend_cancel_emu_wait();
++	pipe::waitIdle();
+     dc_term();
+ 
+     emu_in_thread = false ;
+@@ -1203,6 +1210,9 @@ void retro_run (void)
+       // On the first call, we start the emulator thread
+       if (first_run)
+       {
++#ifdef CABPROF
++         cab::sampleThread(0);
++#endif
+          emu_thread.Start();
+          first_run = false;
+       }
+@@ -1210,13 +1220,13 @@ void retro_run (void)
+       poll_cb();
+ 
+       if (settings.pvr.rend == 0 || settings.pvr.rend == 3)
+-         glsm_ctl(GLSM_CTL_STATE_BIND, NULL);
++         { CAB_SCOPE(Bind); glsm_ctl(GLSM_CTL_STATE_BIND, NULL); }
+ 
+       // Render
+       is_dupe = !rend_single_frame();
+ 
+       if (settings.pvr.rend == 0 || settings.pvr.rend == 3)
+-         glsm_ctl(GLSM_CTL_STATE_UNBIND, NULL);
++         { CAB_SCOPE(Unbind); glsm_ctl(GLSM_CTL_STATE_UNBIND, NULL); }
+    }
+    else
+ #endif
+@@ -1225,7 +1235,11 @@ void retro_run (void)
+    }
+ #if defined(HAVE_OPENGL) || defined(HAVE_OPENGLES) || defined(HAVE_VULKAN)
+ 
+-   video_cb(is_dupe ? 0 : RETRO_HW_FRAME_BUFFER_VALID, screen_width, screen_height, 0);
++   if (is_dupe) CAB_COUNT(Dupes);
++   { CAB_SCOPE(Swap); video_cb(is_dupe ? 0 : RETRO_HW_FRAME_BUFFER_VALID, screen_width, screen_height, 0); }
++#ifdef CABPROF
++   cab::tick();
++#endif
+ 
+ #endif
+ #if !defined(TARGET_NO_THREADS)
+@@ -2109,6 +2123,7 @@ void retro_unload_game(void)
+ 		   emu_thread.WaitToEnd();
+ 		   frontend_clear_thread_waits_cb(0,NULL) ;
+ 	   }
++	   pipe::stop();
+ 	   DEBUG_LOG(COMMON, "...Done");
+    }
+    else
+@@ -2168,6 +2183,8 @@ bool acquire_mainloop_lock()
+     	rend_cancel_emu_wait();
+    	}
+ 
++    if (result)
++    	pipe::waitIdle();	// nothing may read emulated memory now
+     return result ;
+ }
+ 
+diff --git a/core/rend/gles/glcache.h b/core/rend/gles/glcache.h
+index ae19b0c..2a92e96 100644
+--- a/core/rend/gles/glcache.h
++++ b/core/rend/gles/glcache.h
+@@ -1,5 +1,6 @@
+ #pragma once
+ #include <map>
++#include "cabprof.h"
+ 
+ #define TEXTURE_ID_CACHE_SIZE 32
+ 
+@@ -10,6 +11,7 @@ public:
+ 	void BindTexture(GLenum target,  GLuint texture) {
+ 		if (target == GL_TEXTURE_2D && !_disable_cache) {
+ 			if (texture != _texture) {
++CAB_COUNT(Bnd);
+ 				glBindTexture(target, texture);
+ 				_texture = texture;
+ 			}
+@@ -22,6 +24,7 @@ public:
+ 		if (sfactor != _src_blend_factor || dfactor != _dst_blend_factor || _disable_cache) {
+ 			_src_blend_factor = sfactor;
+ 			_dst_blend_factor = dfactor;
++CAB_COUNT(Bln);
+ 			glBlendFunc(sfactor, dfactor);
+ 		}
+ 	}
+@@ -39,6 +42,7 @@ public:
+ 	void CullFace(GLenum mode) {
+ 		if (mode != _cull_face || _disable_cache) {
+ 			_cull_face = mode;
++CAB_COUNT(Cul);
+ 			glCullFace(mode);
+ 		}
+ 	}
+@@ -56,6 +60,7 @@ public:
+ 	void DepthFunc(GLenum func) {
+ 		if (func != _depth_func || _disable_cache) {
+ 			_depth_func = func;
++CAB_COUNT(Dep);
+ 			glDepthFunc(func);
+ 		}
+ 	}
+@@ -63,6 +68,7 @@ public:
+ 	void DepthMask(GLboolean flag) {
+ 		if (flag != _depth_mask || _disable_cache) {
+ 			_depth_mask = flag;
++CAB_COUNT(Dep);
+ 			glDepthMask(flag);
+ 		}
+ 	}
+@@ -140,6 +146,7 @@ public:
+ 	void UseProgram(GLuint program) {
+ 		if (program != _program || _disable_cache) {
+ 			_program = program;
++CAB_COUNT(Prg);
+ 			glUseProgram(program);
+ 		}
+ 	}
+@@ -150,6 +157,7 @@ public:
+ 			_stencil_ref = ref;
+ 			_stencil_fmask = mask;
+ 
++CAB_COUNT(Stn);
+ 			glStencilFunc(func, ref, mask);
+ 		}
+ 	}
+@@ -179,6 +187,7 @@ public:
+ 			_scissor.y = y;
+ 			_scissor.width = width;
+ 			_scissor.height = height;
++CAB_COUNT(Sci);
+ 			glScissor(x, y, width, height);
+ 		}
+ 	}
+@@ -211,9 +220,23 @@ public:
+ 				break;
+ 			}
+ 		}
++CAB_COUNT(Tpm);
+ 		glTexParameteri(target, pname, param);
+ 	}
+ 
++	// Of the current 2D texture. Some drivers are slow to handle a parameter even if it doesn't change.
++	void Anisotropy(float value)
++	{
++		if (!_disable_cache)
++		{
++			TextureParameters &cur_params = _texture_params[_texture];
++			if (cur_params._anisotropy == value)
++				return;
++			cur_params._anisotropy = value;
++		}
++		glTexParameterf(GL_TEXTURE_2D, GL_TEXTURE_MAX_ANISOTROPY_EXT, value);
++	}
++
+ 	GLuint GenTexture() {
+ 		if (_texture_cache_size == 0) {
+ 			_texture_cache_size = TEXTURE_ID_CACHE_SIZE;
+@@ -279,6 +302,7 @@ private:
+ 		GLenum _mag_filter;
+ 		GLenum _wrap_s;
+ 		GLenum _wrap_t;
++		float _anisotropy = 1.f;	// the default
+ 	};
+ 	GLuint _array_buffer;
+ 	GLuint _element_array_buffer;
+diff --git a/core/rend/gles/gldraw.cpp b/core/rend/gles/gldraw.cpp
+index 29a9539..064bdc8 100644
+--- a/core/rend/gles/gldraw.cpp
++++ b/core/rend/gles/gldraw.cpp
+@@ -1,4 +1,8 @@
+ #include "gles.h"
++#include "cabprof.h"
++
++// Draw with the registers this frame was started with, not the live ones
++#define pvr_regs (_pvrrc->regs)
+ 
+ /*
+ 
+@@ -162,7 +166,7 @@ __forceinline
+ 
+ 	glcache.StencilFunc(GL_ALWAYS,stencil,stencil);
+ 
+-	glcache.BindTexture(GL_TEXTURE_2D, gp->texid == (u64)-1 ? 0 : (GLuint)gp->texid);
++	glcache.BindTexture(GL_TEXTURE_2D, gl_TexName(gp->texid));
+ 
+ 	SetTextureRepeatMode(GL_TEXTURE_WRAP_S, gp->tsp.ClampU, gp->tsp.FlipU);
+ 	SetTextureRepeatMode(GL_TEXTURE_WRAP_T, gp->tsp.ClampV, gp->tsp.FlipV);
+@@ -189,14 +193,13 @@ __forceinline
+ 		{
+ 			if (settings.rend.AnisotropicFiltering > 1)
+ 			{
+-				glTexParameterf(GL_TEXTURE_2D, GL_TEXTURE_MAX_ANISOTROPY_EXT,
+-						std::min((f32)settings.rend.AnisotropicFiltering, gl.max_anisotropy));
++				glcache.Anisotropy(std::min((f32)settings.rend.AnisotropicFiltering, gl.max_anisotropy));
+ 				// Set the recommended minification filter for best results
+ 				if (mipmapped)
+ 					glcache.TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+ 			}
+ 			else
+-				glTexParameterf(GL_TEXTURE_2D, GL_TEXTURE_MAX_ANISOTROPY_EXT, 1.f);
++				glcache.Anisotropy(1.f);
+ 		}
+ 	}
+ 
+@@ -255,9 +258,23 @@ static void DrawList(const List<PolyParam>& gply, int first, int count)
+ 	{
+ 		if (params->count>2) /* this actually happens for some games. No idea why .. */
+ 		{
++#ifdef CABPROF
++			cab::changed = 0;
++			const uint64_t t0 = cab::nowNs();
++#endif
+ 			SetGPState<Type,SortingEnabled>(params);
++#ifdef CABPROF
++			{ static const PolyParam *lp;
++			  if (Type==ListType_Opaque) CAB_COUNT(DOp); else if (Type==ListType_Punch_Through) CAB_COUNT(DPt); else CAB_COUNT(DTr);
++			  if (lp && lp < params && lp->pcw.full==params->pcw.full && lp->tcw.full==params->tcw.full && lp->tsp.full==params->tsp.full && lp->isp.full==params->isp.full && lp->tileclip==params->tileclip)
++				{ if (Type==ListType_Opaque) CAB_COUNT(SameOp); else CAB_COUNT(SameTr); }
++			  lp = params; }
++#endif
+ 			glDrawElements(GL_TRIANGLE_STRIP, params->count, gl.index_type,
+ 						(GLvoid*)(gl.get_index_size() * params->first));
++#ifdef CABPROF
++			{ uint32_t *c = cab::costNs[cab::changed & 31]; c[0] += (cab::nowNs() - t0) / 100; c[1]++; }
++#endif
+ 		}
+ 
+ 		params++;
+@@ -312,6 +329,10 @@ void DrawSorted(bool multipass)
+ 				if (pidx_sort[p].count>2) //this actually happens for some games. No idea why ..
+ 				{
+ 					SetGPState<ListType_Translucent, true>(params);
++#ifdef CABPROF
++					CAB_COUNT(DTr);
++					if (p) { const PolyParam *q = pidx_sort[p-1].ppid; if (q->pcw.full==params->pcw.full && q->tcw.full==params->tcw.full && q->tsp.full==params->tsp.full && q->isp.full==params->isp.full && q->tileclip==params->tileclip) CAB_COUNT(SameTr); }
++#endif
+ 					glDrawElements(GL_TRIANGLES, pidx_sort[p].count, gl.index_type,
+ 						(GLvoid*)(gl.get_index_size() * pidx_sort[p].first));
+ 				}
+@@ -455,21 +476,22 @@ void SetMVS_Mode(ModifierVolumeMode mv_mode, ISP_Modvol ispc)
+ 
+ static void SetupMainVBO(void)
+ {
++	const GLsizei stride = _pvrrc->drawVertCount != 0 ? sizeof(DrawVertex) : sizeof(Vertex);
+ 	glBindBuffer(GL_ARRAY_BUFFER, gl.vbo.geometry);
+ 	glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, gl.vbo.idxs);
+ 
+ 	//setup vertex buffers attrib pointers
+ 	glEnableVertexAttribArray(VERTEX_POS_ARRAY);
+-	glVertexAttribPointer(VERTEX_POS_ARRAY, 3, GL_FLOAT, GL_FALSE, sizeof(Vertex), (void*)offsetof(Vertex,x));
++	glVertexAttribPointer(VERTEX_POS_ARRAY, 3, GL_FLOAT, GL_FALSE, stride, (void*)offsetof(Vertex,x));
+ 
+ 	glEnableVertexAttribArray(VERTEX_COL_BASE_ARRAY);
+-	glVertexAttribPointer(VERTEX_COL_BASE_ARRAY, 4, GL_UNSIGNED_BYTE, GL_TRUE, sizeof(Vertex), (void*)offsetof(Vertex,col));
++	glVertexAttribPointer(VERTEX_COL_BASE_ARRAY, 4, GL_UNSIGNED_BYTE, GL_TRUE, stride, (void*)offsetof(Vertex,col));
+ 
+ 	glEnableVertexAttribArray(VERTEX_COL_OFFS_ARRAY);
+-	glVertexAttribPointer(VERTEX_COL_OFFS_ARRAY, 4, GL_UNSIGNED_BYTE, GL_TRUE, sizeof(Vertex), (void*)offsetof(Vertex,vtx_spc));
++	glVertexAttribPointer(VERTEX_COL_OFFS_ARRAY, 4, GL_UNSIGNED_BYTE, GL_TRUE, stride, (void*)offsetof(Vertex,vtx_spc));
+ 
+ 	glEnableVertexAttribArray(VERTEX_UV_ARRAY);
+-	glVertexAttribPointer(VERTEX_UV_ARRAY, 2, GL_FLOAT, GL_FALSE, sizeof(Vertex), (void*)offsetof(Vertex,u));
++	glVertexAttribPointer(VERTEX_UV_ARRAY, 2, GL_FLOAT, GL_FALSE, stride, (void*)offsetof(Vertex,u));
+ }
+ 
+ static void SetupModvolVBO(void)
+@@ -589,16 +611,16 @@ void DrawStrips()
+ 		glcache.DepthMask(GL_TRUE);
+ 
+ 		//Opaque
+-		DrawList<ListType_Opaque, false>(pvrrc.global_param_op, 
+-			previous_pass.op_count, current_pass.op_count - previous_pass.op_count);
++		{ CAB_SCOPE(Opaque); DrawList<ListType_Opaque, false>(pvrrc.global_param_op, 
++			previous_pass.op_count, current_pass.op_count - previous_pass.op_count); }
+ 
+ 		//Alpha tested
+-		DrawList<ListType_Punch_Through, false>(pvrrc.global_param_pt,
+-			previous_pass.pt_count, current_pass.pt_count - previous_pass.pt_count);
++		{ CAB_SCOPE(Punch); DrawList<ListType_Punch_Through, false>(pvrrc.global_param_pt,
++			previous_pass.pt_count, current_pass.pt_count - previous_pass.pt_count); }
+ 
+ 		// Modifier volumes
+ 		if (gl.stencil_present && settings.rend.ModifierVolumes)
+-			DrawModVols(previous_pass.mvo_count, current_pass.mvo_count - previous_pass.mvo_count);
++			{ CAB_SCOPE(ModVol); CAB_ADD(DMv, current_pass.mvo_count - previous_pass.mvo_count); DrawModVols(previous_pass.mvo_count, current_pass.mvo_count - previous_pass.mvo_count); }
+ 
+ 		//Alpha blended
+ 		{
+@@ -606,17 +628,19 @@ void DrawStrips()
+ 			{
+ 				if (settings.pvr.Emulation.AlphaSortMode == 0)
+ 				{
+-					SortTriangles(previous_pass.tr_count, current_pass.tr_count - previous_pass.tr_count);
+-					DrawSorted(render_pass < pvrrc.render_passes.used() - 1);
++					{ CAB_SCOPE(SortGen); SortTriangles(previous_pass.tr_count, current_pass.tr_count - previous_pass.tr_count); }
++					{ CAB_SCOPE(Trans); DrawSorted(render_pass < pvrrc.render_passes.used() - 1); }
+ 				}
+ 				else
+ 				{
+-					SortPParams(previous_pass.tr_count, current_pass.tr_count - previous_pass.tr_count);
++					if (!current_pass.presorted)
++						SortPParams(previous_pass.tr_count, current_pass.tr_count - previous_pass.tr_count);
++					CAB_SCOPE(Trans);
+ 					DrawList<ListType_Translucent, true>(pvrrc.global_param_tr, previous_pass.tr_count, current_pass.tr_count - previous_pass.tr_count );
+ 				}
+ 			}
+ 			else
+-				DrawList<ListType_Translucent, false>(pvrrc.global_param_tr, previous_pass.tr_count, current_pass.tr_count - previous_pass.tr_count);
++				{ CAB_SCOPE(Trans); DrawList<ListType_Translucent, false>(pvrrc.global_param_tr, previous_pass.tr_count, current_pass.tr_count - previous_pass.tr_count); }
+ 		}
+ 
+ 		previous_pass = current_pass;
+diff --git a/core/rend/gles/gles.cpp b/core/rend/gles/gles.cpp
+index e2d4af7..e072af7 100644
+--- a/core/rend/gles/gles.cpp
++++ b/core/rend/gles/gles.cpp
+@@ -1,3 +1,4 @@
++#include "cabprof.h"
+ #ifdef RUNOUT_CALIBRATION
+ #include <chrono>
+ #endif
+@@ -12,6 +13,9 @@
+ #include "../../reios/reios.h"
+ #include "../../hw/naomi/naomi_cart.h"
+ 
++// Draw with the registers this frame was started with, not the live ones
++#define pvr_regs (_pvrrc->regs)
++
+ #ifndef GL_RED
+ #define GL_RED                            0x1903
+ #endif
+@@ -405,6 +409,7 @@ PipelineShader *GetProgram(bool cp_AlphaTest, bool pp_InsideClipping,
+         shader->pp_Offset=pp_Offset;
+         if (shader->switches>=0) {
+             glcache.UseProgram(shader->program);
++            CAB_COUNT(Uni);
+             glUniform3f(shader->switches,pp_UseAlpha,pp_IgnoreTexA,pp_Offset);
+         }
+     }
+@@ -846,7 +851,7 @@ void UpdateFogTexture(u8 *fog_table, GLenum texture_slot, GLint fog_image_format
+ 	glActiveTexture(GL_TEXTURE0);
+ }
+ 
+-void UpdatePaletteTexture(GLenum texture_slot)
++void UpdatePaletteTexture(GLenum texture_slot, const u32 *palette)
+ {
+ 	glActiveTexture(texture_slot);
+ 	if (paletteTextureId == 0)
+@@ -862,7 +867,7 @@ void UpdatePaletteTexture(GLenum texture_slot)
+ 		glcache.BindTexture(GL_TEXTURE_2D, paletteTextureId);
+ 
+    glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+-	glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, 1024, 1, 0, GL_RGBA, GL_UNSIGNED_BYTE, palette32_ram);
++	glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, 1024, 1, 0, GL_RGBA, GL_UNSIGNED_BYTE, palette);
+ 	glCheck();
+ 
+ 	glActiveTexture(GL_TEXTURE0);
+@@ -961,16 +966,14 @@ static bool RenderFrame(void)
+ 	ShaderUniforms.fog_clamp_max[3] = ((pvrrc.fog_clamp_max >> 24) & 0xFF) / 255.0f;
+ 
+ 
+-	if (fog_needs_update && settings.rend.Fog)
++	// The emulator can be frames ahead, so compare with what's in the texture rather than rely on its flag alone
++	static u32 fogTable[128];
++	if (settings.rend.Fog && (fog_needs_update || memcmp(fogTable, (u8 *)FOG_TABLE, sizeof(fogTable)) != 0))
+ 	{
+ 		fog_needs_update=false;
++		memcpy(fogTable, (u8 *)FOG_TABLE, sizeof(fogTable));
+ 		UpdateFogTexture((u8 *)FOG_TABLE, GL_TEXTURE1, gl.single_channel_format);
+ 	}
+-	if (palette_updated)
+-	{
+-		UpdatePaletteTexture(GL_TEXTURE2);
+-		palette_updated = false;
+-	}
+ 
+ 	glcache.UseProgram(gl.modvol_shader.program);
+ 
+@@ -1044,11 +1047,16 @@ static bool RenderFrame(void)
+ 
+ 	if (!pvrrc.isRenderFramebuffer)
+ 	{
++		{ CAB_SCOPE(Upload); CAB_ADD(Verts,_pvrrc->drawVertCount ? _pvrrc->drawVertCount : pvrrc.verts.used()); CAB_ADD(Idx,pvrrc.idx.used());
+ 		//Main VBO
+ 		glBindBuffer(GL_ARRAY_BUFFER, gl.vbo.geometry); glCheck();
+ 		glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, gl.vbo.idxs); glCheck();
+ 
+-		glBufferData(GL_ARRAY_BUFFER,pvrrc.verts.bytes(),pvrrc.verts.head(),GL_STREAM_DRAW); glCheck();
++		if (_pvrrc->drawVertCount != 0)
++			glBufferData(GL_ARRAY_BUFFER, _pvrrc->drawVertCount * sizeof(DrawVertex), _pvrrc->drawVerts.data(), GL_STREAM_DRAW);
++		else
++			glBufferData(GL_ARRAY_BUFFER,pvrrc.verts.bytes(),pvrrc.verts.head(),GL_STREAM_DRAW);
++		glCheck();
+ 
+ 		upload_vertex_indices();
+ 
+@@ -1059,6 +1067,7 @@ static bool RenderFrame(void)
+ 			glBufferData(GL_ARRAY_BUFFER,pvrrc.modtrig.bytes(),pvrrc.modtrig.head(),GL_STREAM_DRAW); glCheck();
+ 		}
+ 
++		}
+ 		if (!wide_screen_on)
+ 		{
+ 			float width;
+@@ -1155,7 +1164,6 @@ static bool RenderFrame(void)
+ 			DrawGunCrosshair(lightgun_port);
+ 	}
+ 
+-	KillTex = false;
+ 
+ 	if (is_rtt)
+ 		ReadRTTBuffer();
+@@ -1173,9 +1181,12 @@ bool ProcessFrame(TA_context* ctx)
+ {
+    ctx->rend_inuse.lock();
+ 
+-   if (KillTex)
++   if (KillTex && !ctx->rend.isRenderFramebuffer)
+    {
++      if (settings.rend.ThreadedRendering)
++         gl_RecordTexCmds(ctx);
+       TexCache.Clear();
++      gl_RecordTexCmds(nullptr);
+       INFO_LOG(RENDERER, "Texture cache cleared");
+    }
+ 
+@@ -1186,10 +1197,20 @@ bool ProcessFrame(TA_context* ctx)
+ 	}
+ 	else
+ 	{
+-		if (!ta_parse_vdrc(ctx))
++		if (settings.rend.ThreadedRendering)
++			gl_RecordTexCmds(ctx);
++		if (palette_updated)
++		{
++			palette_updated = false;
++			gl_PaletteChanged();
++		}
++		const bool parsed = ta_parse_vdrc(ctx);
++		if (parsed)
++			TexCache.CollectCleanup();
++		gl_RecordTexCmds(nullptr);
++		if (!parsed)
+ 			return false;
+ 	}
+-   TexCache.CollectCleanup();
+ 
+    return !ctx->rend.Overrun;
+ }
+diff --git a/core/rend/gles/gles.h b/core/rend/gles/gles.h
+index f77c803..fd6465a 100644
+--- a/core/rend/gles/gles.h
++++ b/core/rend/gles/gles.h
+@@ -138,7 +138,10 @@ void GetFramebufferSize(float& dc_width, float& dc_height);
+ void SetupMatrices(float dc_width, float dc_height,
+ 				   float scale_x, float scale_y, float scissoring_scale_x, float scissoring_scale_y,
+ 				   float &ds2s_offs_x, glm::mat4& normal_mat, glm::mat4& scissor_mat);
+-void UpdatePaletteTexture(GLenum texture_slot);
++void UpdatePaletteTexture(GLenum texture_slot, const u32 *palette);
++GLuint gl_TexName(u64 id);
++void gl_RecordTexCmds(TA_context *ctx);
++void gl_PaletteChanged();
+ void DoCleanup();
+ void SortPParams(int first, int count);
+ void SetCull(u32 CullMode);
+@@ -220,7 +223,7 @@ extern struct ShaderUniforms_t
+ class TextureCacheData : public BaseTextureCacheData
+ {
+ public:
+-	GLuint texID;   //gl texture
++	u32 texID;   //our id, see gl_TexName()
+ 	virtual std::string GetId() override { return std::to_string(texID); }
+ 	virtual void UploadToGPU(int width, int height, u8 *temp_tex_buffer, bool mipmapped, bool mipmapsIncluded = false) override;
+ 	virtual bool Delete() override;
+diff --git a/core/rend/gles/gltex.cpp b/core/rend/gles/gltex.cpp
+index 26a1d91..f481ddf 100644
+--- a/core/rend/gles/gltex.cpp
++++ b/core/rend/gles/gltex.cpp
+@@ -1,3 +1,4 @@
++#include "cabprof.h"
+ #include <math.h>
+ #include <algorithm>
+ 
+@@ -5,6 +6,9 @@
+ 
+ #include "gles.h"
+ 
++// Draw with the registers this frame was started with, not the live ones
++#define pvr_regs (_pvrrc->regs)
++
+ #ifndef GL_IMPLEMENTATION_COLOR_READ_TYPE
+ #define GL_IMPLEMENTATION_COLOR_READ_TYPE 0x8B9A
+ #endif
+@@ -37,7 +41,124 @@ GlTextureCache TexCache;
+ 
+ extern "C" struct retro_hw_render_callback hw_render;
+ 
+-void TextureCacheData::UploadToGPU(int width, int height, u8 *temp_tex_buffer, bool mipmapped, bool mipmapsIncluded)
++// The texture cache works on the parser thread, which has no GL context. Textures there have an id
++// of our own, and changes are recorded in the frame that needs them, then run before drawing it.
++static std::vector<GLuint> glNames(1);	// id -> GL name. Render thread only.
++static std::vector<u32> freeIds;		// parser thread, or render thread while the parser is held off
++static u32 idCount = 1;
++static TA_context *recording;			// null: run at once, we're on the render thread
++
++static u32 newTexId()
++{
++	if (freeIds.empty())
++		return idCount++;
++	u32 id = freeIds.back();
++	freeIds.pop_back();
++	return id;
++}
++
++static GLuint& glName(u32 id)
++{
++	if (id >= glNames.size())
++		glNames.resize(id + 256);
++	return glNames[id];
++}
++
++GLuint gl_TexName(u64 id)
++{
++	return id == (u64)-1 ? 0 : glName((u32)id);
++}
++
++static void upload(GLuint texID, TextureType tex_type, int width, int height, const u8 *temp_tex_buffer, bool mipmapped, bool mipmapsIncluded, bool first);
++
++static void runTexCmd(const TexCmd& c)
++{
++	switch (c.op)
++	{
++	case TexCmd::Upload:
++		{
++			GLuint& name = glName(c.id);
++			if (name == 0)
++				name = glcache.GenTexture();
++			upload(name, (TextureType)c.type, c.width, c.height, c.data.data(), c.mipmapped, c.mipmapsIncluded, c.first);
++		}
++		break;
++	case TexCmd::Delete:
++		if (glName(c.id) != 0)
++			glcache.DeleteTextures(1, &glName(c.id));
++		glName(c.id) = 0;
++		break;
++	case TexCmd::Palette:
++		UpdatePaletteTexture(GL_TEXTURE2, (const u32 *)c.data.data());
++		break;
++	}
++}
++
++static void texCmd(TexCmd&& c)
++{
++	if (recording != nullptr)
++		recording->texCmds.push_back(std::move(c));
++	else
++		runTexCmd(c);
++}
++
++static void deleteTexId(u32& id)
++{
++	if (id == 0)
++		return;
++	TexCmd c = {};
++	c.op = TexCmd::Delete;
++	c.id = id;
++	texCmd(std::move(c));
++	freeIds.push_back(id);
++	id = 0;
++}
++
++void gl_RecordTexCmds(TA_context *ctx) { recording = ctx; }
++
++void gl_RunTexCmds(TA_context *ctx)
++{
++	if (ctx->texCmds.empty())
++		return;
++	glActiveTexture(GL_TEXTURE0);
++	for (const TexCmd& c : ctx->texCmds)
++		runTexCmd(c);
++	ctx->texCmds.clear();
++}
++
++void gl_PaletteChanged()
++{
++	TexCmd c = {};
++	c.op = TexCmd::Palette;
++	c.data.assign((const u8 *)palette32_ram, (const u8 *)(palette32_ram + 1024));
++	texCmd(std::move(c));
++}
++
++void TextureCacheData::UploadToGPU(int width, int height, u8 *buffer, bool mipmapped, bool mipmapsIncluded)
++{
++	CAB_COUNT(TexUp);
++	const u32 bpp = tex_type == TextureType::_8888 ? 4 : tex_type == TextureType::_8 ? 1 : 2;
++	u32 pixels = width * height;
++	if (mipmapsIncluded)
++	{
++		pixels = 0;
++		for (int dim = width; dim != 0; dim >>= 1)
++			pixels += dim * dim;
++	}
++	TexCmd c = {};
++	c.op = TexCmd::Upload;
++	c.id = texID;
++	c.type = (int)tex_type;
++	c.width = width;
++	c.height = height;
++	c.mipmapped = mipmapped;
++	c.mipmapsIncluded = mipmapsIncluded;
++	c.first = Updates == 1;
++	c.data.assign(buffer, buffer + pixels * bpp);
++	texCmd(std::move(c));
++}
++
++static void upload(GLuint texID, TextureType tex_type, int width, int height, const u8 *temp_tex_buffer, bool mipmapped, bool mipmapsIncluded, bool first)
+ {
+ 	if (texID != 0)
+ 	{
+@@ -108,7 +229,7 @@ void TextureCacheData::UploadToGPU(int width, int height, u8 *temp_tex_buffer, b
+ 					internalFormat = 0;
+ 					break;
+ 				}
+-				if (Updates == 1)
++				if (first)
+ 				{
+ 					glTexStorage2D(GL_TEXTURE_2D, mipmapLevels, internalFormat, width, height);
+ 					glCheck();
+@@ -139,46 +260,14 @@ void TextureCacheData::UploadToGPU(int width, int height, u8 *temp_tex_buffer, b
+ 	}
+ 		glCheck();
+ 	}
+-	else {
+-		#if FEAT_HAS_SOFTREND
+-			/*
+-			if (tex_type == TextureType::_565)
+-				tex_type = 0;
+-			else if (tex_type == TextureType::_5551)
+-				tex_type = 1;
+-			else if (tex_type == TextureType::_4444)
+-				tex_type = 2;
+-			*/
+-			u16 *tex_data = (u16 *)temp_tex_buffer;
+-			if (pData) {
+-				_mm_free(pData);
+-			}
+-
+-			pData = (u16*)_mm_malloc(w * h * 16, 16);
+-			for (int y = 0; y < h; y++) {
+-				for (int x = 0; x < w; x++) {
+-					u32* data = (u32*)&pData[(x + y*w) * 8];
+-
+-					data[0] = decoded_colors[tex_type][tex_data[(x + 1) % w + (y + 1) % h * w]];
+-					data[1] = decoded_colors[tex_type][tex_data[(x + 0) % w + (y + 1) % h * w]];
+-					data[2] = decoded_colors[tex_type][tex_data[(x + 1) % w + (y + 0) % h * w]];
+-					data[3] = decoded_colors[tex_type][tex_data[(x + 0) % w + (y + 0) % h * w]];
+-				}
+-			}
+-		#else
+-			die("Soft rend disabled, invalid code path");
+-		#endif
+-	}
+ }
+-	
++
+ bool TextureCacheData::Delete()
+ {
+ 	if (!BaseTextureCacheData::Delete())
+ 		return false;
+ 
+-	if (texID) {
+-		glcache.DeleteTextures(1, &texID);
+-	}
++	deleteTexId(texID);
+ 	
+ 	return true;
+ }
+@@ -338,10 +427,11 @@ void ReadRTTBuffer() {
+ 
+     	TextureCacheData *texture_data = TexCache.getTextureCacheData(tsp, tcw);
+     	if (texture_data->texID != 0)
+-    		glcache.DeleteTextures(1, &texture_data->texID);
++    		deleteTexId(texture_data->texID);
+     	else
+     		texture_data->Create();
+-    	texture_data->texID = gl.rtt.tex;
++    	texture_data->texID = newTexId();
++    	glName(texture_data->texID) = gl.rtt.tex;
+     	texture_data->dirty = 0;
+       libCore_vramlock_Lock(texture_data->sa_tex, texture_data->sa + texture_data->size - 1, texture_data);
+     }
+@@ -368,7 +458,7 @@ u64 gl_GetTexture(TSP tsp, TCW tcw)
+    if (tf->texID == 0)
+    {
+ 		tf->Create();
+-		tf->texID = glcache.GenTexture();
++		tf->texID = newTexId();
+ 	}
+ 
+ 	//update if needed
+@@ -378,8 +468,8 @@ u64 gl_GetTexture(TSP tsp, TCW tcw)
+    {
+       if (tf->IsCustomTextureAvailable())
+       {
+-      	glcache.DeleteTextures(1, &tf->texID);
+-      	tf->texID = glcache.GenTexture();
++      	deleteTexId(tf->texID);
++      	tf->texID = newTexId();
+       	tf->CheckCustomTexture();
+       }
+       TexCacheHits++;

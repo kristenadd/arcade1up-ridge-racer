@@ -98,7 +98,7 @@ Measured on the cabinet. "Full speed" means 63.6 fps with vsync on, or 60 fps wh
 | FBNeo: Power Drift | Sega Y Board | 46–55 | 100% |
 | FBNeo: OutRunners, Rad Rally, Rad Mobile | Sega System 32 (NEC V60) | 36–56 | 96–100% |
 | MAME 2003-Plus: the same three | Sega System 32 | 30–53 | 100% |
-| Flycast (SH4 dynarec): Crazy Taxi | Sega Naomi | 37–52 | `Flycast-emu` thread at 100% |
+| Flycast (SH4 dynarec): Crazy Taxi | Sega Naomi | 37–52 | `Flycast-emu` thread at 100%. 63.6 with the modified Flycast Lite, see §10 |
 | **Keisho** (interpreter, tuned for this cabinet): Daytona USA, Sega Rally, Virtua Racing | Sega Model 2 and Model 1 | **full speed**. Unthrottled, Daytona runs about 80 fps; Sega Rally and Virtua Racing well above 60 (57.5 needed) | all four cores (see below) |
 | Keisho: INDY 500, Sega Touring Car Championship | Model 2B / 2C | **near full speed**. INDY 500 about 62 unthrottled in a race, slowest second 58. Over a 3-minute run, INDY 500 drops about 4 frames and STCC about 8, all in their heaviest scenes | all four cores |
 | FBNeo: Daytona USA | Sega Model 2 (interpreted) | about 30, half speed | 91% plus 3 helpers at about 28% |
@@ -523,6 +523,14 @@ A launcher laid out and driven like the stock one (carousel along the bottom, a 
 - **Cores added:** `flycast` and `pcsx_rearmed` (armeabi-v7a buildbot nightlies, in `downloads/cores-armeabi-v7a`), installed with Install or Restore a Core.
 - **Video pacing (`retroarch.cfg`):** `video_vsync = true`, `video_threaded = true`, `video_refresh_rate = 63.650005` (the panel's only mode), `audio_max_timing_skew = 0.07`. With vsync off, PS1 Ridge Racer showed 45–48 fps with 47 ms gaps; with this, a steady 63.6 fps. Games run about 6% fast. The old config is in the scratchpad as `retroarch.cfg.before-vsync`; check Out Run's audio, which is why vsync was turned off before.
 - **Flycast is CPU-bound:** Crazy Taxi (Naomi) runs 37–52 fps with the `Flycast-emu` thread at 100% of one core. `Flycast.opt` now has the DSP off, auto frame skip "some", no anisotropic filtering or mipmapping, per-strip alpha sorting. Underclocking the SH4 to 160 MHz didn't help and was reverted.
+- **Crazy Taxi (Naomi) uses Flycast Lite since 2026-12-23** (`flycast_lite`): supreme-runout's older, patched Flycast, built for Android by `downloads/flycast-lite-android/build.sh` (in git with its patch, unlike the rest of `downloads/`; the built cores are not). It has no forced free play option. Its pedals must send only R2/L2, because A + B is its service shortcut. The Dreamcast games still use the stock core.
+- **Flycast Lite at full speed (2026-12-23):** Crazy Taxi holds the panel's 63.6 fps with 100% of the audio on time, in the demo and while driving. The unmodified Lite drew about 40 fps in the same scenes and the stock core 37–52. What limited it was the render thread: each draw call costs 15–20 µs in the Mali driver, and there were 700–900 per frame. The changes are in `downloads/flycast-lite-android/cabinet-speed.patch` (applied by `build.sh`; the build before them is in `previous-build/`):
+  - Polygons with the same drawing state are merged into one draw call, only where that can't change the picture. Polygons that are off screen or face away are left out.
+  - Display lists are parsed on a thread of their own, and up to 3 frames can be queued, so a slow frame no longer means a dropped one (at the cost of up to a few frames of delay when the queue fills).
+  - Only the vertices that get drawn are uploaded, in drawing order. Vertices 0–3 must stay the background's: `DrawModVols()` darkens the shadows with them.
+  - Checked by drawing demo frames both ways: identical apart from at most 8 pixels per frame along seams. Build with `CABFLAGS="-DCABPROF -DCABCOMPARE"` to repeat that (log tag CABCMP), or with `CABFLAGS=-DCABPROF` for timings.
+  - Five-minute run (demo and driving): no crash; RetroArch grew from 309 to 345 MB, mostly when a game started. One hitch of 120–140 ms remains, right after choosing the driver, when the city loads.
+  - Tried without gain: sampler objects, a texture copy per wrap mode.
 - **Crazy Taxi remap** (`config/remaps/Flycast/crzytaxi.rmp`): the bridge's wheel-as-D-pad Up/Down was changing gear, so Up/Down are unmapped and shift up (R) = Up (Drive), shift down (L) = Down (Reverse).
 - **PS1 neGcon for every game** (`config/remaps/PCSX-ReARMed/PCSX-ReARMed.rmp`, `input_libretro_device_p1 = 773`): wheel = twist, gas = I and brake = II (analog right stick Y; the bridge's digital A/B/R2/L2 are unmapped so they can't force full throttle or brake), shift up and VIEW (R) = A, shift down (L) = B, D-pad Up/Down unmapped. `PCSX-ReARMed.opt`: `pcsx_rearmed_negcon_response = "cubic"` (linear and quadratic were too twitchy).
 

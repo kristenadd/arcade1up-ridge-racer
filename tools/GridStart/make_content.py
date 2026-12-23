@@ -395,8 +395,13 @@ GAMES = {
     "Naomi": {
         # Flycast reads Crazy Taxi's Drive/Reverse gears from D-pad Up/Down: the shifter
         # sends those, and the wheel no longer does.
+        # It runs on Flycast Lite (supreme-runout's Flycast, built for Android and sped up for the cabinet):
+        # a steady 63.6 fps, where the stock Flycast core drew 37-52.
+        # The pedals send only R2/L2: Lite takes A + B (the default gas + brake) as its service shortcut
+        # and hides the brake while it's held.
         "crzytaxi": {"title": "Crazy Taxi", "subtitle": "Sega · 1999",
-                     "launch": {"controls": {"name": "Crazy Taxi", "shift_up": ["UP"], "shift_down": ["DOWN"],
+                     "vars": {"core": "flycast_lite"},
+                     "launch": {"controls": {"name": "Crazy Taxi", "gas": ["R2"], "brake": ["L2"], "shift_up": ["UP"], "shift_down": ["DOWN"],
                                              "view": [], "wheel_dpad": False}}},
     },
 }
