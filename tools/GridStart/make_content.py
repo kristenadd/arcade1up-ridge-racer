@@ -240,7 +240,27 @@ GAMES = {
                        {"id": "transmission", "label": "Transmission", "default": "manual",
                         "values": [{"label": "Manual", "value": "manual"}, {"label": "Automatic", "value": "auto"}]},
                    ]},
-        "toutrun3": {"title": "Turbo Out Run", "subtitle": "Sega · 1989", "order": 2},
+        # Turbo OutRun runs as a native port (its own app, turbo-outrun-recomp), at a full 60 fps. The entry
+        # keeps the art's name, toutrun3; the region picks the ROM set.
+        "toutrun3": {"title": "Turbo Out Run", "subtitle": "Sega · 1989 · native port", "order": 2,
+                     "logo": "toutrun3.png", "launcher": "app",
+                     "vars": {"package": "io.github.turbooutrun"},
+                     "launch": {"activity": ".TurboOutRunActivity",
+                                "extras": {"set": "${region}", "free_play": "${free_play}",
+                                           "difficulty": "${difficulty}"},
+                                "flags": ["clear_task"]},
+                     "options": [
+                         {"id": "region", "label": "Region", "default": "toutrun",
+                          "values": [{"label": "World", "value": "toutrun"},
+                                     {"label": "World, cockpit 0107", "value": "toutrun3"},
+                                     {"label": "World, cockpit 0106", "value": "toutrun2"},
+                                     {"label": "World, deluxe", "value": "toutrun1"},
+                                     {"label": "Japan", "value": "toutrunj"},
+                                     {"label": "Japan, cockpit", "value": "toutrunj1"}]},
+                         difficulty(KEISHO_DIFF),
+                         {"id": "free_play", "label": "Free play", "default": "1",
+                          "values": [{"label": "On", "value": "1"}, {"label": "Off", "value": "0"}]},
+                     ]},
         # Power Drift runs as a native port (its own app, powerdrift-recomp), at a full 60 fps;
         # MAME 2003-Plus reached 57-61.
         "pdrift": {"title": "Power Drift", "subtitle": "Sega · 1988 · native port", "order": 4,
