@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.kaddington.wheelbridge"
-    android:versionCode="1"
-    android:versionName="0.1">
+    android:versionCode="2"
+    android:versionName="0.2">
     <!-- targetSdk 25: runs in the untrusted_app_25 SELinux domain, which the cabinet
          allows to read /dev/umidokey3, and is exempt from Android 8+ background
          service limits so it can start from BOOT_COMPLETED. -->

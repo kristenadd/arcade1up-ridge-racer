@@ -164,8 +164,19 @@ SYSTEMS_REST = {
               "vars": {"romdir": "${ra_roms}/arcade", "core": "fbneo"}},
     "Naomi": {"order": 7, "subtitle": "Flycast", "launcher": "retroarch",
               "vars": {"romdir": "${ra_roms}/naomi", "core": "flycast"}},
+    # Controls, as Dreamcast buttons: gas = R trigger, brake = L trigger, shift up = A, shift down = B,
+    # LIVE = X, VIEW = Y. RetroPad B, A, Y, X are the Dreamcast's A, B, X, Y. The shifter gate is
+    # inverted: the "shift_up" key is the lever pushed up, which shifts DOWN.
+    # Only a keyboard's arrows are the D-pad (RetroArch's own binds). No cabinet control may send it:
+    # a wheel that also presses left and right makes the steering jump.
+    # Some games differ, after supreme-runout's Flycast Lite remaps (GAMES/ControlRemaps/FlycastLite);
+    # RetroArch doesn't apply .rmp button remaps to the Wheel Bridge.
+    # Flycast Lite holds full speed where the stock core doesn't (CABINET_NOTES.md section 10).
     "Dreamcast": {"order": 8, "subtitle": "Flycast", "launcher": "retroarch",
-                  "vars": {"romdir": "${ra_roms}/dreamcast", "core": "flycast", "ext": "chd"}},
+                  "vars": {"romdir": "${ra_roms}/dreamcast", "core": "flycast_lite", "ext": "chd"},
+                  "launch": {"controls": {"name": "Dreamcast", "gas": ["R2"], "brake": ["L2"],
+                                          "shift_up": ["A"], "shift_down": ["B"], "live": ["Y"], "view": ["X"],
+                                          "wheel_dpad": False, "pedal_stick": False}}},
     # Every PS1 game uses a neGcon (set by the PCSX-ReARMed remap's device type): twist and
     # I/II come from the analog sticks, so the bridge sends no digital gas or brake, the
     # shifter is neGcon A (shift up) and B (RetroPad X), and the wheel isn't a D-pad.
@@ -391,6 +402,21 @@ GAMES = {
         "roadblst": {"title": "RoadBlasters", "subtitle": "Atari · 1987", "order": 3, "vars": {"core": "mame2003_plus"}},
         "harddriv": {"title": "Hard Drivin'", "subtitle": "Atari · 1989", "order": 4, "vars": {"core": "mame2003_plus"}},
         "racedriv": {"title": "Race Drivin'", "subtitle": "Atari · 1990", "order": 5, "vars": {"core": "mame2003_plus"}},
+    },
+    "Dreamcast": {
+        # Flycast Lite draws none of its on-screen text, so it stays on the stock core.
+        "18 Wheeler - American Pro Trucker (USA)": {
+            "title": "18 Wheeler - American Pro Trucker", "subtitle": "USA",
+            "vars": {"set": "18 Wheeler - American Pro Trucker (USA)", "core": "flycast"}},
+        # Only what differs from the system's controls. Crazy Taxi needs nothing: the lever pushed up is
+        # Dreamcast B (Drive) and down is A (Reverse), as in crazytaxi.rmp.
+        # starep1.rmp: thrust is Dreamcast A, brake is X, and the red shifter button is the R trigger
+        # (here VIEW). LIVE is Y, since the brake has X. Its shifter is the D-pad; here it isn't.
+        "Star Wars - Episode I - Racer (USA)": {
+            "title": "Star Wars - Episode I - Racer", "subtitle": "USA",
+            "vars": {"set": "Star Wars - Episode I - Racer (USA)"},
+            "launch": {"controls": {"name": "Episode I Racer", "gas": ["B"], "brake": ["Y"],
+                                    "live": ["X"], "view": ["R2"]}}},
     },
     "Naomi": {
         # Flycast reads Crazy Taxi's Drive/Reverse gears from D-pad Up/Down: the shifter

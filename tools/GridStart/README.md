@@ -208,17 +208,17 @@ Start comes back to the front, it resets the bridge to the default.
 }
 ```
 
-- `gas`, `brake`, `shift_up`, `shift_down`, `view`: the RetroPad buttons each
+- `gas`, `brake`, `shift_up`, `shift_down`, `view`, `live`: the RetroPad buttons each
   control sends (`B Y SELECT START UP DOWN LEFT RIGHT A X L R L2 R2 L3 R3`).
   `[]` sends nothing.
 - `wheel_dpad`: whether turning the wheel past half-lock sends D-pad Up/Down.
 - `pedal_stick`: whether the pedals also move the right stick's Y axis (gas up,
   brake down).
 - A key that's missing keeps the default value: gas `A+R2`, brake `B+L2`, shift
-  up `R`, shift down `L`, VIEW `R`, `wheel_dpad` true, `pedal_stick` true.
-- LIVE (Select) and START can't be changed, so LIVE + START always opens
-  RetroArch's menu. While the menu is open, the bridge uses the default layout
-  so the wheel can move through it. Close the menu with LIVE + START again; if
+  up `R`, shift down `L`, VIEW `R`, LIVE `SELECT`, `wheel_dpad` true, `pedal_stick` true.
+- START can't be changed, and LIVE + START always opens RetroArch's menu,
+  whatever LIVE sends on its own (`live` needs Wheel Bridge 0.2). While the menu
+  is open, the bridge uses the default layout so the wheel can move through it. Close the menu with LIVE + START again; if
   you close it with "Resume" instead, the bridge doesn't notice until the next
   LIVE + START.
 - When Grid Start launched the game in RetroArch (a launch spec with a `ROM`
@@ -229,6 +229,7 @@ Start comes back to the front, it resets the bridge to the default.
 
 | Where | Layout | Why |
 |---|---|---|
+| Dreamcast (`system.json`) | gas `R2`, brake `L2`, lever down (shift up) `B`, lever up (shift down) `A`, LIVE `Y`, VIEW `X`, no wheel D-pad | the Dreamcast's triggers, A, B, X and Y; only a keyboard's arrows are the D-pad |
 | PlayStation (`system.json`) | gas and brake `[]`, shift up/VIEW `A`, shift down `X`, no wheel D-pad | the neGcon reads twist and I/II from the sticks; neGcon A and B are RetroPad A and X |
 | Naomi `crzytaxi.json` | shift up `UP`, shift down `DOWN`, no wheel D-pad | Flycast reads Drive/Reverse from D-pad Up/Down |
 

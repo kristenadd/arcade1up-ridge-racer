@@ -179,16 +179,19 @@ public class BridgeService extends Service {
      * JSON, every key optional (missing = the default layout's value):
      *   { "name": "PS1 neGcon",
      *     "gas": ["R2"], "brake": ["L2"], "shift_up": ["A"], "shift_down": ["X"], "view": ["A"],
+     *     "live": ["SELECT"],
      *     "wheel_dpad": false,      wheel past half-lock = D-pad Up/Down
      *     "pedal_stick": true }     pedals also on right stick Y (gas up, brake down)
      * Buttons: B Y SELECT START UP DOWN LEFT RIGHT A X L R L2 R2 L3 R3.
-     * LIVE (Select) and START are fixed, so LIVE + START always opens RetroArch's menu;
+     * START is fixed, and LIVE + START always sends RetroArch's menu (or quit) combo,
+     * whatever LIVE sends on its own, so it always opens RetroArch's menu;
      * while the menu is open (toggled by that combo) the default layout applies.
      */
     static final class Layout {
         String name = "default";
         int gas = 1 << RP_A | 1 << RP_R2, brake = 1 << RP_B | 1 << RP_L2;
         int shiftUp = 1 << RP_R, shiftDown = 1 << RP_L, view = 1 << RP_R;
+        int live = 1 << RP_SELECT;
         boolean wheelDpad = true, pedalStick = true;
     }
 
@@ -215,6 +218,7 @@ public class BridgeService extends Service {
         l.shiftUp = mask(j, "shift_up", l.shiftUp);
         l.shiftDown = mask(j, "shift_down", l.shiftDown);
         l.view = mask(j, "view", l.view);
+        l.live = mask(j, "live", l.live);
         l.wheelDpad = j.optBoolean("wheel_dpad", l.wheelDpad);
         l.pedalStick = j.optBoolean("pedal_stick", l.pedalStick);
         return l;
@@ -233,7 +237,7 @@ public class BridgeService extends Service {
 
     static String describe(Layout l) {
         return l.name + ": gas=" + names(l.gas) + " brake=" + names(l.brake) + " shift up=" + names(l.shiftUp)
-                + " down=" + names(l.shiftDown) + " view=" + names(l.view)
+                + " down=" + names(l.shiftDown) + " view=" + names(l.view) + " live=" + names(l.live)
                 + (l.wheelDpad ? " wheel=D-pad" : "") + (l.pedalStick ? " pedals=stick" : "");
     }
 
@@ -270,7 +274,7 @@ public class BridgeService extends Service {
     static int buttonsFor(int raw, boolean gasOn, boolean brakeOn, int wheelDir, Layout l) {
         int b = 0;
         if ((raw & RAW_START) != 0) b |= 1 << RP_START;
-        if ((raw & RAW_LIVE) != 0) b |= 1 << RP_SELECT;
+        if ((raw & RAW_LIVE) != 0) b |= l.live;
         if ((raw & RAW_VIEW) != 0) b |= l.view;
         if ((raw & RAW_SHIFT_UP) != 0) b |= l.shiftUp;
         if ((raw & RAW_SHIFT_DOWN) != 0) b |= l.shiftDown;
@@ -413,6 +417,8 @@ public class BridgeService extends Service {
                             : buttonsFor(raw, gasOn, brakeOn, wheelDir, lay);
                     // Only the quit combo while it's held: Start + Select would open the menu.
                     if (combo && quitOnExit) btn = QUIT_COMBO;
+                    // Whatever LIVE sends in this game, the menu combo needs Select.
+                    else if (combo) btn |= 1 << RP_SELECT;
                     for (int id = 0; id < 16; id++) want[id] = (btn >> id) & 1;
                     want[F_WHEEL] = wAxis;
                     want[F_PEDALS] = lay.pedalStick ? clamp(Math.round((br - g) * 32767)) : 0;
