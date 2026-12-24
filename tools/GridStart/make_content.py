@@ -262,6 +262,21 @@ GAMES = {
         # Daytona USA 2 as native recompiled ports (an app each), launched directly.
         "Daytona USA 2 - Battle on the Edge": daytona2("Battle on the Edge", 1, "local.daytona2.battle"),
         "Daytona USA 2 Power Edition": daytona2("Power Edition", 2, "local.daytona2.recomp"),
+        # Sega Rally 2 as a native recompiled port (segarally2-decomp).
+        "Sega Rally 2": {
+            "title": "Sega Rally 2", "subtitle": "Sega · 1998 · native port", "order": 4,
+            "launcher": "app", "vars": {"package": "local.srally2.recomp"},
+            "launch": {"activity": ".RallyActivity",
+                       "extras": {"difficulty": "${difficulty}", "free_play": "${free_play}"},
+                       "flags": ["clear_task"]},
+            "options": [
+                {"id": "difficulty", "label": "Difficulty", "default": "2",
+                 "values": [{"label": "Very easy", "value": "0"}, {"label": "Easy", "value": "1"},
+                            {"label": "Normal", "value": "2"}, {"label": "Hard", "value": "3"},
+                            {"label": "Very hard", "value": "4"}]},
+                {"id": "free_play", "label": "Free play", "default": "1",
+                 "values": [{"label": "On", "value": "1"}, {"label": "Off", "value": "0"}]},
+            ]},
         # A placeholder: the native port (scudrace-recomp) isn't on the cabinet yet. Until it's
         # installed, choosing this only says so; after that, it starts the app.
         "Scud Race": {"title": "Scud Race", "subtitle": "Sega · 1996 · coming soon", "order": 3,
