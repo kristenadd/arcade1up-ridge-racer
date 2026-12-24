@@ -406,7 +406,9 @@ GAMES = {
                      "vars": {"package": "com.kaddington.midvrecomp.usa"}, "options": vunit_options(5)},
         "crusnwld": {"title": "Cruis'n World", "subtitle": "Midway · 1996", "order": 2,
                      "vars": {"package": "com.kaddington.midvrecomp.world"}, "options": vunit_options(3)},
-        "offroadc": {"title": "Off Road Challenge", "subtitle": "Midway · 1997", "order": 3,
+        "crusnexo": {"title": "Cruis'n Exotica", "subtitle": "Midway · 1999", "order": 3,
+                     "vars": {"package": "com.kaddington.midvrecomp.exotica"}, "options": vunit_options(5)},
+        "offroadc": {"title": "Off Road Challenge", "subtitle": "Midway · 1997", "order": 4,
                      "vars": {"package": "com.kaddington.midvrecomp.offroad"}, "options": vunit_options(5, 10)},
     },
     "Atari": {
