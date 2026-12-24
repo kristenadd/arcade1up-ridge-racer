@@ -236,6 +236,8 @@ GAMES = {
     "Ridge Racer": RIDGE_GAMES,
     "Sega Model 1": {
         "vr": {"title": "Virtua Racing", "subtitle": "Sega · 1992", "order": 1, "options": [difficulty(KEISHO_DIFF)]},
+        "vf": {"title": "Virtua Formula", "subtitle": "Sega · 1993", "order": 2,
+               "vars": {"set": "vformula"}, "options": [difficulty(KEISHO_DIFF)]},
     },
     "Sega Model 2": {
         "daytona": {"title": "Daytona USA", "subtitle": "Sega · 1994", "order": 1, "options": [difficulty(KEISHO_DIFF)]},
