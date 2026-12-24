@@ -1,0 +1,18 @@
+#!/bin/bash
+# Build MAME 2003-Plus with wheel-position steering and an analog gas pedal for RoadBlasters
+# for the cabinet (Android, armeabi-v7a). Usage: build.sh [empty work directory]
+set -euo pipefail
+here=$(cd "$(dirname "$0")" && pwd)
+ndk=${ANDROID_NDK:-$HOME/Library/Android/sdk/ndk/28.2.13676358}
+rev=b713018f26dcc26c68bbca8cbe1665fd21a42388
+work=${1:-$(mktemp -d)}
+mkdir -p "$work"
+[ -z "$(ls -A "$work")" ] || { echo "$work isn't empty" >&2; exit 1; }
+cd "$work"
+git init -q
+git fetch -q --depth 1 https://github.com/libretro/mame2003-plus-libretro.git "$rev"
+git checkout -q FETCH_HEAD
+git apply "$here/dial-steering.patch"
+"$ndk/ndk-build" -j"$(sysctl -n hw.ncpu)" NDK_PROJECT_PATH="$PWD" APP_BUILD_SCRIPT="$PWD/jni/Android.mk" \
+  NDK_APPLICATION_MK="$PWD/jni/Application.mk" APP_ABI=armeabi-v7a APP_PLATFORM=android-21
+cp libs/armeabi-v7a/libretro.so "$here/mame2003_plus_dial_libretro_android.so"

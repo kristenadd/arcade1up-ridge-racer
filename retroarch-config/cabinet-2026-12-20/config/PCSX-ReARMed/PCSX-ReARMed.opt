@@ -1,2 +1,2 @@
-pcsx_rearmed_negcon_response = "cubic"
+pcsx_rearmed_negcon_response = "linear"
 pcsx_rearmed_negcon_deadzone = "0"

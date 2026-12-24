@@ -69,6 +69,11 @@ GLOBAL_VARS = {
     "ra_config": "${internal}/Android/data/com.retroarch.ra32/files/retroarch.cfg",
 }
 
+# Calmer steering (needs Wheel Bridge 0.3): full lock turns at half the speed, and gently near
+# the centre. wheel_min skips FBNeo's own dead zone, the first fifth of the stick. FBNeo's
+# Analog Speed option can't do this: it weakens the gas pedal too.
+POLEPOS_CONTROLS = {"name": "Pole Position", "wheel_scale": 0.5, "wheel_curve": 1.5, "wheel_min": 0.19}
+
 KEISHO_DIFF = ["easy", "normal", "hard", "hardest"]
 DIFF_LABEL = {"veryeasy": "Very Easy", "easy": "Easy", "normal": "Normal", "hard": "Hard", "hardest": "Hardest"}
 
@@ -81,6 +86,13 @@ def difficulty(values, default="normal"):
         "values": [{"label": DIFF_LABEL[v], "value": v} for v in values],
     }
 
+
+# Every PS1 game uses a neGcon (set by the PCSX-ReARMed remap's device type): twist and
+# I/II come from the analog sticks, so the bridge sends no digital gas or brake, the
+# wheel isn't a D-pad. VIEW = B (RetroPad X), LIVE = A, shift down = L, shift up = R. The gate is
+# inverted: the "shift_up" key is the lever pushed up, which shifts DOWN.
+PS1_CONTROLS = {"name": "PS1 neGcon", "gas": [], "brake": [], "shift_up": ["L"], "shift_down": ["R"],
+                "view": ["X"], "live": ["A"], "wheel_dpad": False}
 
 SYSTEMS = {
     "Ridge Racer": {
@@ -179,14 +191,9 @@ SYSTEMS_REST = {
                   "launch": {"controls": {"name": "Dreamcast", "gas": ["R2"], "brake": ["L2"],
                                           "shift_up": ["A"], "shift_down": ["B"], "live": ["Y"], "view": ["X"],
                                           "wheel_dpad": False, "pedal_stick": False}}},
-    # Every PS1 game uses a neGcon (set by the PCSX-ReARMed remap's device type): twist and
-    # I/II come from the analog sticks, so the bridge sends no digital gas or brake, the
-    # shifter is neGcon A (shift up) and B (RetroPad X), and the wheel isn't a D-pad.
     "Playstation": {"order": 9, "name": "PlayStation", "subtitle": "PCSX ReARMed", "launcher": "retroarch",
                     "vars": {"romdir": "${ra_roms}/psx", "core": "pcsx_rearmed", "ext": "chd"},
-                    "launch": {"controls": {"name": "PS1 neGcon", "gas": [], "brake": [],
-                                            "shift_up": ["A"], "shift_down": ["X"], "view": ["A"],
-                                            "wheel_dpad": False}}},
+                    "launch": {"controls": PS1_CONTROLS}},
     # Everything that isn't a game: RetroArch's menu, the stock launcher, the wheel test.
     "Settings": {"order": 10, "subtitle": "Cabinet tools", "launcher": "app", "item": "app"},
 }
@@ -198,6 +205,9 @@ MOVED = {("Retroarch", "logo"): ("Settings", "RetroArch"),
          ("Ridge Racer", "Arcade1Up Launcher"): ("Settings", "Arcade1Up Launcher")}
 # Art folders that aren't a system any more, only a source for MOVED.
 NOT_SYSTEMS = {"Retroarch"}
+
+# Art that comes with this repo rather than from the art folder: (system, file).
+OWN_ART = [("Settings", os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "NegconTest", "negcon test.png"))]
 
 # Logos drawn on white or a painted-on checkerboard rather than a transparent background. The
 # background is cleared from the image's edges and from these points (fractions of its size),
@@ -394,7 +404,7 @@ GAMES = {
                                   "hold": ["START", "LIVE"], "hold_ms": 1000,
                                   "brake_on": ["com.arcade/.activity.RacerGameHomeActivity"],
                                   "close": True}}},
-        # tools/WheelCalibration: a live test of the wheel (degrees), pedals (percent) and buttons.
+        # tools/WheelCalibration: a live test of the wheel (degrees), pedals (percent), their raw values and buttons.
         # It exits on START + LIVE itself; the return block is the backup.
         "wheel test": {
             "title": "Wheel and Pedal Test", "subtitle": "Wheel, pedals and buttons", "order": 3,
@@ -402,6 +412,13 @@ GAMES = {
                        "flags": ["clear_task"],
                        "return": {"packages": ["com.kaddington.wheelcalibration"],
                                   "hold": ["START", "LIVE"], "hold_ms": 1500, "close": True}}},
+        # tools/NegconTest: a PlayStation program that shows what a PS1 game reads from the neGcon.
+        # It runs like any PS1 game, with their controls, so START + LIVE quits it.
+        "negcon test": {
+            "title": "neGcon Test", "subtitle": "PlayStation twist, I, II and buttons", "order": 4,
+            "launcher": "retroarch",
+            "vars": {"romdir": "${ra_roms}/psx", "core": "pcsx_rearmed", "set": "NegconTest", "ext": "exe"},
+            "launch": {"controls": PS1_CONTROLS}},
     },
     "Cruisin' USA": {
         "crusnusa": {"title": "Cruis'n USA", "subtitle": "Midway · 1994", "order": 1,
@@ -414,9 +431,16 @@ GAMES = {
                      "vars": {"package": "com.kaddington.midvrecomp.offroad"}, "options": vunit_options(5, 10)},
     },
     "Atari": {
-        "polepos": {"title": "Pole Position", "subtitle": "Namco / Atari · 1982", "order": 1},
-        "polrpos2": {"title": "Pole Position II", "subtitle": "Namco / Atari · 1983", "order": 2, "vars": {"set": "polepos2"}},
-        "roadblst": {"title": "RoadBlasters", "subtitle": "Atari · 1987", "order": 3, "vars": {"core": "mame2003_plus"}},
+        "polepos": {"title": "Pole Position", "subtitle": "Namco / Atari · 1982", "order": 1,
+                    "launch": {"controls": POLEPOS_CONTROLS}},
+        "polrpos2": {"title": "Pole Position II", "subtitle": "Namco / Atari · 1983", "order": 2, "vars": {"set": "polepos2"},
+                     "launch": {"controls": POLEPOS_CONTROLS}},
+        # The modified core steers by wheel position and has an analog gas pedal (downloads/mame2003-plus-android).
+        "roadblst": {"title": "RoadBlasters", "subtitle": "Atari · 1987", "order": 3, "vars": {"core": "mame2003_plus_dial"},
+                     # Gas is the right stick (analog), the gun A, the special weapon Y. The game has no brake.
+                     "launch": {"controls": {"name": "RoadBlasters", "gas": [], "brake": [], "view": ["A"],
+                                             "shift_up": ["Y"], "shift_down": ["Y"],
+                                             "wheel_dpad": False, "pedal_stick": True}}},
         "harddriv": {"title": "Hard Drivin'", "subtitle": "Atari · 1989", "order": 4, "vars": {"core": "mame2003_plus"}},
         "racedriv": {"title": "Race Drivin'", "subtitle": "Atari · 1990", "order": 5, "vars": {"core": "mame2003_plus"}},
     },
@@ -566,7 +590,11 @@ def main():
         write_json(os.path.join(odir, "system.json"), meta, force)
         known = GAMES.get(sysname, {})
         n = 0
-        for fn in sorted(os.listdir(sdir)):
+        files = {fn: os.path.join(sdir, fn) for fn in os.listdir(sdir)}
+        for system, path in OWN_ART:
+            if system == sysname:
+                files.setdefault(os.path.basename(path), path)
+        for fn in sorted(files):
             stem, ext = os.path.splitext(fn)
             if ext.lower() not in (".png", ".jpg", ".jpeg", ".webp"):
                 continue
@@ -576,9 +604,9 @@ def main():
                 continue
             if (sysname, stem) in CUTOUT:
                 source, fn = fn, stem + ".png"
-                cut_out(os.path.join(sdir, source), os.path.join(odir, fn), *CUTOUT[sysname, stem])
+                cut_out(files[source], os.path.join(odir, fn), *CUTOUT[sysname, stem])
             else:
-                copy_image(os.path.join(sdir, fn), os.path.join(odir, fn))
+                copy_image(files[fn], os.path.join(odir, fn))
             if stem in ("logo", "background", "cabinet") or meta.get("direct"):
                 continue
             game = dict(known.get(stem) or console_game(stem))

@@ -1,24 +1,21 @@
 package com.kaddington.wheelcalibration;
 
 /**
- * Converts the cabinet's control readings to degrees and percent. /dev/umidokey3 is the wheel
- * controller's already-calibrated 0-255 output: wheel 0 = full left, 128 = centre,
- * 255 = full right; pedals 255 = released, 0 = fully pressed. So a fixed scale is all we need.
+ * Turns /dev/umidokey3's bytes into degrees and percent. The bytes are also shown, as RAW:
+ * wheel 0 = full left, 128 = centre, 255 = full right; pedals 255 = released, 0 = fully pressed.
+ * This is a fixed scale, not a calibration, and it has no dead zone.
  */
 final class Scale {
-    static final float LOCK = 120f;   // the wheel turns about 120 degrees each way
-    static final int CENTRE = 128, REST = 255, DEAD = 2;
+    /** The wheel reads 0 and 255 at about 90 degrees each way. It turns further, but the sensor doesn't. */
+    static final float LOCK = 90f;
+    static final int CENTRE = 128, REST = 255;
 
-    /** -120 (full left) to +120 (full right). */
-    static float degrees(int raw) {
+    /** -90 (full left) to +90 (full right). */
+    static float angle(int raw) {
         int d = raw - CENTRE;
-        if (Math.abs(d) <= DEAD) return 0;
-        return d < 0 ? -LOCK * (-d) / CENTRE : LOCK * d / (255 - CENTRE);
+        return d < 0 ? LOCK * d / CENTRE : LOCK * d / (255 - CENTRE);
     }
 
     /** 0 (released) to 100 (fully pressed). */
-    static float pedal(int raw) {
-        float v = (REST - raw) * 100f / REST;
-        return v < 0 ? 0 : v > 100 ? 100 : v;
-    }
+    static float pedal(int raw) { return (REST - raw) * 100f / REST; }
 }

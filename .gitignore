@@ -6,6 +6,7 @@ APKs/
 downloads/
 *.apk
 *.idsig
+tools/NegconTest/NegconTest.exe
 
 # Build output and local signing keys
 tools/*/build/

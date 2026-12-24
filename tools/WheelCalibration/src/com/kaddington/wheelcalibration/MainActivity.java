@@ -10,9 +10,9 @@ import android.view.WindowManager;
 import java.io.FileInputStream;
 
 /**
- * A live test of the cabinet's wheel, pedals and buttons: the wheel in degrees, the pedals
- * in percent, and each button as it's pressed. Reads /dev/umidokey3 (brake, gas, wheel) and
- * /dev/umidokey (button bits). Hold START + LIVE to exit.
+ * A live test of the cabinet's wheel, pedals and buttons: the wheel in degrees and
+ * the pedals in percent, with /dev/umidokey3's raw bytes (brake, gas, wheel) underneath, and
+ * each button as it's pressed, from /dev/umidokey. Hold START + LIVE to exit.
  */
 public class MainActivity extends Activity {
     static final String TAG = "WheelTest";

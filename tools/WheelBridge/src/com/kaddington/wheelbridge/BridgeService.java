@@ -181,7 +181,10 @@ public class BridgeService extends Service {
      *     "gas": ["R2"], "brake": ["L2"], "shift_up": ["A"], "shift_down": ["X"], "view": ["A"],
      *     "live": ["SELECT"],
      *     "wheel_dpad": false,      wheel past half-lock = D-pad Up/Down
-     *     "pedal_stick": true }     pedals also on right stick Y (gas up, brake down)
+     *     "pedal_stick": true,      pedals also on right stick Y (gas up, brake down)
+     *     "wheel_scale": 0.5,       steering at full lock, as a part of the stick's range
+     *     "wheel_curve": 1.5,       above 1: gentler near the centre
+     *     "wheel_min": 0.19 }       stick value just off centre, to skip a core's own dead zone
      * Buttons: B Y SELECT START UP DOWN LEFT RIGHT A X L R L2 R2 L3 R3.
      * START is fixed, and LIVE + START always sends RetroArch's menu (or quit) combo,
      * whatever LIVE sends on its own, so it always opens RetroArch's menu;
@@ -193,6 +196,7 @@ public class BridgeService extends Service {
         int shiftUp = 1 << RP_R, shiftDown = 1 << RP_L, view = 1 << RP_R;
         int live = 1 << RP_SELECT;
         boolean wheelDpad = true, pedalStick = true;
+        double wheelScale = 1, wheelCurve = 1, wheelMin = 0;
     }
 
     static final Layout DEFAULT_LAYOUT = new Layout();
@@ -221,7 +225,20 @@ public class BridgeService extends Service {
         l.live = mask(j, "live", l.live);
         l.wheelDpad = j.optBoolean("wheel_dpad", l.wheelDpad);
         l.pedalStick = j.optBoolean("pedal_stick", l.pedalStick);
+        l.wheelScale = range(j.optDouble("wheel_scale", l.wheelScale), 0, 1);
+        l.wheelCurve = range(j.optDouble("wheel_curve", l.wheelCurve), 0.25, 4);
+        l.wheelMin = range(j.optDouble("wheel_min", l.wheelMin), 0, 0.9);
         return l;
+    }
+
+    static double range(double v, double lo, double hi) { return Math.max(lo, Math.min(hi, v)); }
+
+    /** The steering a game gets: wheelMin just off centre, rising to wheelMin + (1 - wheelMin) * wheelScale. */
+    static int steer(int axis, Layout l) {
+        if (axis == 0 || (l.wheelScale == 1 && l.wheelCurve == 1 && l.wheelMin == 0)) return axis;
+        double turn = Math.pow(Math.abs(axis) / 32767.0, l.wheelCurve) * l.wheelScale;
+        int out = clamp((int) Math.round((l.wheelMin + (1 - l.wheelMin) * turn) * 32767));
+        return axis < 0 ? -out : out;
     }
 
     private static int mask(JSONObject j, String key, int def) {
@@ -238,7 +255,9 @@ public class BridgeService extends Service {
     static String describe(Layout l) {
         return l.name + ": gas=" + names(l.gas) + " brake=" + names(l.brake) + " shift up=" + names(l.shiftUp)
                 + " down=" + names(l.shiftDown) + " view=" + names(l.view) + " live=" + names(l.live)
-                + (l.wheelDpad ? " wheel=D-pad" : "") + (l.pedalStick ? " pedals=stick" : "");
+                + (l.wheelDpad ? " wheel=D-pad" : "") + (l.pedalStick ? " pedals=stick" : "")
+                + (l.wheelScale != 1 || l.wheelCurve != 1 || l.wheelMin != 0
+                   ? " wheel scale=" + l.wheelScale + " curve=" + l.wheelCurve + " min=" + l.wheelMin : "");
     }
 
     static String names(int m) {
@@ -420,7 +439,7 @@ public class BridgeService extends Service {
                     // Whatever LIVE sends in this game, the menu combo needs Select.
                     else if (combo) btn |= 1 << RP_SELECT;
                     for (int id = 0; id < 16; id++) want[id] = (btn >> id) & 1;
-                    want[F_WHEEL] = wAxis;
+                    want[F_WHEEL] = steer(wAxis, lay);
                     want[F_PEDALS] = lay.pedalStick ? clamp(Math.round((br - g) * 32767)) : 0;
                     outWheel = want[F_WHEEL]; outPedals = want[F_PEDALS]; outButtons = btn;
 

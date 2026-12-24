@@ -1,0 +1,28 @@
+diff --git a/src/drivers/atarisy1.c b/src/drivers/atarisy1.c
+index e04eea3..99c88e2 100644
+--- a/src/drivers/atarisy1.c
++++ b/src/drivers/atarisy1.c
+@@ -710,7 +710,9 @@ INPUT_PORTS_END
+ 
+ INPUT_PORTS_START( roadblst )
+ 	PORT_START	/* F20000 */
+-	PORT_ANALOG( 0xff, 0x40, IPT_DIAL | IPF_REVERSE, 25, 10, 0x00, 0x7f )
++	/* a paddle, not a dial: the stick (or wheel) position is the steering position,
++	   and the car straightens when it returns to centre */
++	PORT_ANALOG( 0xff, 0x40, IPT_PADDLE | IPF_REVERSE | IPF_CENTER, 100, 3, 0x00, 0x7f )
+ 
+ 	PORT_START	/* F40000 */
+ 	PORT_ANALOG( 0xff, 0x00, IPT_PEDAL, 100, 64, 0x00, 0xff )
+diff --git a/src/inptport.c b/src/inptport.c
+index 53046c5..8ea6d52 100644
+--- a/src/inptport.c
++++ b/src/inptport.c
+@@ -315,7 +315,7 @@ struct ipd inputport_defaults[] =
+   BASIC_DIGITAL_MAP(7)
+   BASIC_DIGITAL_MAP(8)
+ 
+-  { IPT_PEDAL                 | IPF_PLAYER1, "P1 Pedal 1",     SEQ_DEF_3(KEYCODE_LCONTROL, CODE_OR, JOYCODE_1_BUTTON6) },
++  { IPT_PEDAL                 | IPF_PLAYER1, "P1 Pedal 1",     SEQ_DEF_5(KEYCODE_LCONTROL, CODE_OR, JOYCODE_1_BUTTON6, CODE_OR, JOYCODE_1_RIGHT_UP) }, /* right stick up: analog */
+   { (IPT_PEDAL+IPT_EXTENSION) | IPF_PLAYER1, "P1 Auto Release <Y/N>", SEQ_DEF_1(KEYCODE_Y) },
+   { IPT_PEDAL                 | IPF_PLAYER2, "P2 Pedal 1",     SEQ_DEF_3(KEYCODE_A, CODE_OR, JOYCODE_2_BUTTON6) },
+   { (IPT_PEDAL+IPT_EXTENSION) | IPF_PLAYER2, "P2 Auto Release <Y/N>", SEQ_DEF_1(KEYCODE_Y) },

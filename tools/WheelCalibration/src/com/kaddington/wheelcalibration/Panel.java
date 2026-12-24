@@ -44,18 +44,19 @@ final class Panel extends View {
         c.translate((getWidth() - 1280 * s) / 2, (getHeight() - 960 * s) / 2); c.scale(s, s);
         text(c, "WHEEL & PEDAL TEST", 50, 72, 42, TEXT, heavy, Paint.Align.LEFT);
         wheel(c);
-        pedal(c, "BRAKE", 750, RED, Scale.pedal(m.brake));
-        pedal(c, "GAS", 1000, GOOD, Scale.pedal(m.gas));
+        pedal(c, "BRAKE", 750, RED, m.brake);
+        pedal(c, "GAS", 1000, GOOD, m.gas);
         buttons(c);
         footer(c);
         postInvalidateOnAnimation();
     }
 
     private void wheel(Canvas c) {
-        float deg = Scale.degrees(m.wheel);
+        int raw = m.wheel;
+        float deg = Scale.angle(raw);
         arc(c, 256, -LOCK, 2 * LOCK, 16, LINE);
         if (deg != 0) arc(c, 256, Math.min(0, deg), Math.abs(deg), 16, ACCENT);
-        for (int d = -120; d <= 120; d += 60) {
+        for (int d = -90; d <= 90; d += 45) {
             double a = Math.toRadians(d);
             float sin = (float) Math.sin(a), cos = (float) Math.cos(a);
             p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(4); p.setColor(DIM);
@@ -70,13 +71,14 @@ final class Panel extends View {
         box(c, CX - 11, CY - 216, CX + 11, CY - 174, 4, HILITE);
         c.restore();
         int n = Math.round(deg);
-        text(c, (n > 0 ? "+" : "") + n + "\u00b0", CX, 682, 84, TEXT, bold, Paint.Align.CENTER);
-        text(c, n < 0 ? "LEFT" : n > 0 ? "RIGHT" : "CENTER", CX, 718, 28, ACCENT, bold, Paint.Align.CENTER);
+        text(c, (n > 0 ? "+" : "") + n + "\u00b0", CX, 668, 84, TEXT, bold, Paint.Align.CENTER);
+        text(c, n < 0 ? "LEFT" : n > 0 ? "RIGHT" : "CENTER", CX, 700, 28, ACCENT, bold, Paint.Align.CENTER);
+        text(c, "RAW " + raw, CX, 730, 24, DIM, bold, Paint.Align.CENTER);
     }
 
     /** A pedal seen from the side, hinged at the heel: it tilts down to the floor as it's pressed. */
-    private void pedal(Canvas c, String name, float x, int col, float pct) {
-        float hx = x + 24, hy = 440, UP = 58, DOWN = 12, slope = UP + (DOWN - UP) * pct / 100;
+    private void pedal(Canvas c, String name, float x, int col, int raw) {
+        float pct = Scale.pedal(raw), hx = x + 24, hy = 440, UP = 58, DOWN = 12, slope = UP + (DOWN - UP) * pct / 100;
         int metal = 0xFFB9C2DA, dark = 0xFF4A5674;
         box(c, x, 170, x + 230, 500, 16, BOX);
         p.setStyle(Paint.Style.FILL); p.setColor(0xFF1A2646);
@@ -94,7 +96,8 @@ final class Panel extends View {
         box(c, x, 520, x + 230, 544, 12, LINE);
         if (pct > 0) box(c, x, 520, x + Math.max(24, 230 * pct / 100), 544, 12, col);
         text(c, name, x + 115, 594, 32, TEXT, heavy, Paint.Align.CENTER);
-        text(c, Math.round(pct) + "%", x + 115, 678, 72, TEXT, bold, Paint.Align.CENTER);
+        text(c, Math.round(pct) + "%", x + 115, 668, 72, TEXT, bold, Paint.Align.CENTER);
+        text(c, "RAW " + raw, x + 115, 704, 24, DIM, bold, Paint.Align.CENTER);
     }
 
     private void buttons(Canvas c) {

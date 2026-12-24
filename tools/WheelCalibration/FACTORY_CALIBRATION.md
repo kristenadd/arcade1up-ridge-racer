@@ -72,8 +72,8 @@ that fails its check pops a **"Calibration Error!"** dialog and does not advance
 
 | Step `h` | Captures | Writes | Clamp / check |
 |---|---|---|---|
-| 0 LEFT | wheel ÷16 | `g[0]` | force **≤ 8** (pin to the left stop) |
-| 1 RIGHT | wheel ÷16 | `g[3]` | force **≥ 248** (pin to the right stop) |
+| 0 LEFT | wheel ÷16 | `g[0]` | at least 8: a reading above 8 is kept as it is |
+| 1 RIGHT | wheel ÷16 | `g[3]` | at most 248: a reading below 248 is kept as it is |
 | 2 CENTER | wheel ÷16 = c | `g[1]=c−4`, `g[2]=c+4` | need `g[0]>0`, `c−4>0`, `c+4>0` |
 | 3 BRAKE down | brake ÷16 | `g[8]`, `g[9]=128`, `g[10]=128` | force **≥ 8**; error if ≥ 248 |
 | 4 BRAKE up | brake ÷16 | `g[11]` | force **≤ 248**; error if < 8 |
@@ -88,8 +88,10 @@ field: Wmin  Wc-4   Wc+4   Wmax   Gmin 128  128  Gmax  Bmin 128  128  Bmax
         └─────── wheel ───────┘   └────── gas ──────┘  └───── brake ─────┘
 ```
 
-- **Wheel:** left stop, a ±4 dead-band around centre, right stop. The ends are pinned to
-  8 / 248, so only the centre really varies.
+- **Wheel:** left end, a ±4 dead-band around centre, right end. The ends are wherever the wheel
+  was held when START was pressed, limited to 8 / 248. Holding it short of the stops makes every
+  game read full lock early. (Corrected 2026-12-24 from the 1.0.23 bytecode, `b(III)V`; this
+  page used to say the ends were always pinned to 8 / 248.)
 - **Gas / brake:** min (pressed) and max (released) with two fixed `128` mid-bytes; min is
   floored to ≥ 8 and max capped to ≤ 248.
 
@@ -132,8 +134,8 @@ to RetroArch), not just one app.
   we can't observe the `A7 0E F6` / `A7 0E F5` acks, and we can't read the current `g[]`
   back to make a before-write backup. A write would be fire-and-forget, judged only by feel.
 - Our [`tools/WheelCalibration`](.) tool is a **live tester only** — it reads
-  `/dev/umidokey3` (the controller's already-calibrated 0-255 output) and shows the wheel in
-  degrees and the pedals in percent. It does **not** calibrate or send any `A6` write; the
+  `/dev/umidokey3` (the controller's already-calibrated 0-255 output) and shows the
+  wheel in degrees and the pedals in percent, with the raw values underneath. It does **not** calibrate or send any `A6` write; the
   real calibration is this stock one. (We found an ordinary app can read `/dev/ttyS2`, but
   only the calibrated `A7 10` stream — the raw `A7 02 F2` replies are consumed by
   ComAssistant before we can see them, so a read-back of the raw sensors isn't available.)

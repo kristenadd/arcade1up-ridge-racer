@@ -214,6 +214,10 @@ Start comes back to the front, it resets the bridge to the default.
 - `wheel_dpad`: whether turning the wheel past half-lock sends D-pad Up/Down.
 - `pedal_stick`: whether the pedals also move the right stick's Y axis (gas up,
   brake down).
+- `wheel_scale`, `wheel_curve`, `wheel_min` (Wheel Bridge 0.3): tone down the
+  steering for one game. `wheel_scale` (0-1) is how much of the stick full lock
+  gives; a `wheel_curve` above 1 is gentler near the centre; `wheel_min` is the
+  stick value just off centre, to skip a core's own dead zone. Defaults: 1, 1, 0.
 - A key that's missing keeps the default value: gas `A+R2`, brake `B+L2`, shift
   up `R`, shift down `L`, VIEW `R`, LIVE `SELECT`, `wheel_dpad` true, `pedal_stick` true.
 - START can't be changed, and LIVE + START always opens RetroArch's menu,
@@ -230,7 +234,8 @@ Start comes back to the front, it resets the bridge to the default.
 | Where | Layout | Why |
 |---|---|---|
 | Dreamcast (`system.json`) | gas `R2`, brake `L2`, lever down (shift up) `B`, lever up (shift down) `A`, LIVE `Y`, VIEW `X`, no wheel D-pad | the Dreamcast's triggers, A, B, X and Y; only a keyboard's arrows are the D-pad |
-| PlayStation (`system.json`) | gas and brake `[]`, shift up/VIEW `A`, shift down `X`, no wheel D-pad | the neGcon reads twist and I/II from the sticks; neGcon A and B are RetroPad A and X |
+| PlayStation (`system.json`) | gas and brake `[]`, lever down (shift up) `R`, lever up (shift down) `L`, VIEW `X`, LIVE `A`, no wheel D-pad | the neGcon reads twist and I/II from the sticks; neGcon A and B are RetroPad A and X |
+| Atari `roadblst.json` | gas and brake `[]` (gas is the right stick), VIEW `A`, shifter `Y`, no wheel D-pad | `mame2003_plus_dial` reads the gas from the right stick; the gun is A and the special weapon Y, so the default gas (A + R2) fired the gun |
 | Naomi `crzytaxi.json` | shift up `UP`, shift down `DOWN`, no wheel D-pad | Flycast reads Drive/Reverse from D-pad Up/Down |
 
 The bridge's status screen and log (`adb logcat -s WheelBridge`) show the layout
@@ -379,7 +384,7 @@ What that sets up:
 | `retroarch.cfg` | Network RetroPad on for player 1 (port 55400), LIVE + START opens the menu, touch overlay off, controller/remap/override notifications off, vsync and threaded video on at the panel's 63.65 Hz, audio latency 192 ms, ROM browser at `/storage/1A00-2B45/RetroArch/roms`, BIOS in `/storage/emulated/0/RetroArch/system` |
 | `autoconfig/` (`robot.cfg`, `umidokey2.cfg`) | profiles for the cabinet's own input devices that bind nothing, so they don't double up with the bridge |
 | `config/remaps/PCSX-ReARMed/PCSX-ReARMed.rmp` | every PS1 game uses a **neGcon** (the remap only sets the controller type; the buttons come from Grid Start's PS1 `controls`) |
-| `config/PCSX-ReARMed/PCSX-ReARMed.opt` | neGcon steering on the cubic curve (gentle near the centre) |
+| `config/PCSX-ReARMed/PCSX-ReARMed.opt` | neGcon steering linear, no dead zone: twist follows the wheel directly |
 | `config/Flycast/Flycast.opt` | Flycast's faster settings (sound DSP off, frame skip, no filtering) |
 | `config/FinalBurn Neo/FinalBurn Neo.opt` | FBNeo's core options |
 
@@ -404,7 +409,8 @@ open `Download/retroarch-cores`, and install each core in turn:
 | Core | Used for |
 |---|---|
 | `fbneo` | Out Run, Turbo Out Run, Rad Mobile, Pole Position I and II |
-| `mame2003_plus` | Hard Drivin', Race Drivin', RoadBlasters |
+| `mame2003_plus` | Hard Drivin', Race Drivin' |
+| `mame2003_plus_dial` | RoadBlasters (built by `downloads/mame2003-plus-android/build.sh`) |
 | `flycast` | Naomi (Crazy Taxi) and Dreamcast |
 | `pcsx_rearmed` | PlayStation |
 
@@ -499,9 +505,10 @@ each start themselves.
 | Wheel, gas and brake in Grid Start | the carousel moves, systems open, brake goes back, with sounds |
 | Settings > Arcade1Up Launcher | the stock launcher starts; brake on its home screen, or holding START + LIVE for a second, comes back |
 | Out Run | steering, pedals and VIEW gear shift work, and LIVE + START opens RetroArch's menu |
-| A PlayStation game | neGcon steering and analog pedals, shifter on A/B |
+| A PlayStation game | neGcon steering and analog pedals, shift down/up on L/R, VIEW on B, LIVE on A |
 | Settings > RetroArch | RetroArch's menu, driven by the wheel and pedals |
-| Settings > Wheel and Pedal Test | the wheel in degrees, the pedals in percent and every button, live; START + LIVE held for a second comes back |
+| Settings > Wheel and Pedal Test | the wheel in degrees, the pedals in percent, their raw `/dev/umidokey3` values and every button, live; START + LIVE held for a second comes back |
+| Settings > neGcon Test | twist, I and II in percent and the neGcon buttons, live, as PS1 games read them; START + LIVE quits (`tools/NegconTest`) |
 
 Known limits:
 - **Naomi and Dreamcast:** Flycast is held back by the CPU on this chip. Crazy

@@ -6,11 +6,11 @@ public class ScaleTest {
     static void near(float w, float g) { if (Math.abs(w - g) > 0.6f) throw new AssertionError("want " + w + " got " + g); }
 
     public static void main(String[] a) {
-        // Degrees: 0 left, 128 centre, 255 right; small dead-band at centre
-        eq(-120f, Scale.degrees(0)); eq(0f, Scale.degrees(128)); eq(0f, Scale.degrees(129)); eq(120f, Scale.degrees(255));
-        near(-60f, Scale.degrees(64)); near(60f, Scale.degrees(191));
-        for (int i = 1; i < 256; i++) if (Scale.degrees(i) < Scale.degrees(i - 1)) throw new AssertionError("not monotonic at " + i);
-        // Pedals: 255 released = 0%, 0 pressed = 100%
+        // The drawn angle: 0 left, 128 centre, 255 right, and every value moves it (no dead-band)
+        eq(-90f, Scale.angle(0)); eq(0f, Scale.angle(128)); eq(90f, Scale.angle(255));
+        near(-45f, Scale.angle(64)); near(45f, Scale.angle(191));
+        for (int i = 1; i < 256; i++) if (Scale.angle(i) <= Scale.angle(i - 1)) throw new AssertionError("not monotonic at " + i);
+        // Pedal bars: 255 released = empty, 0 pressed = full
         eq(0f, Scale.pedal(255)); eq(100f, Scale.pedal(0)); near(50f, Scale.pedal(128));
 
         // Buttons: whatever is held at open is ignored; only START+LIVE held fires
