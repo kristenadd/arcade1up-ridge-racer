@@ -179,7 +179,7 @@ Variables, lowest priority first:
 | Template | Starts | Uses |
 |---|---|---|
 | `retroarch` | RetroArch 1.22.2 (32-bit) | `${core}`, `${rom}` = `${romdir}/${set}.${ext}` |
-| `keisho` | Keisho's cabinet build: `--es game ${set} --es difficulty ${difficulty}` | Keisho finds the archive in its own `files/roms` |
+| `keisho` | Keisho's cabinet build: `--es game ${set} --es difficulty ${difficulty}` | Keisho finds the archive in the ROM folder set in its `keisho.ini` |
 | `app` | any app's launch intent | `${package}` |
 
 The **Settings** system holds what isn't a game: RetroArch's menu, the cabinet's

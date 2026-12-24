@@ -51,7 +51,7 @@ Section 0 is a porting guide: the hardware, what software can run on it, and mea
 
 - **Internal storage** (`/storage/emulated/0`) has about 650 MB free, so it suits configs, saves and small content. Grid Start's content folder lives there.
 - **The SD card** (`/storage/1A00-2B45`) is FAT32, so no single file can be over 4 GB. Any app can read it with `READ_EXTERNAL_STORAGE`. Apps can only write to their own `Android/data/<package>/` folder there; ADB can write anywhere.
-- ROMs and discs go on the SD card (`RetroArch/roms/...`). Keisho keeps its ROMs in its own `Android/data/io.github.keisho_emu.keisho/files/roms`.
+- ROMs and discs go on the SD card (`RetroArch/roms/...`). Keisho's are in its own `Android/data/io.github.keisho_emu.keisho/files/roms` on the card (it's refused access to a shared folder there), set by `model1_rom_dir` and `model2_rom_dir` in its `files/keisho.ini`.
 
 ### Display and timing
 
