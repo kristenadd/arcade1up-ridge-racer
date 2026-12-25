@@ -7,9 +7,16 @@ import android.app.Service;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.graphics.Color;
 import android.os.Build;
+import android.os.Handler;
 import android.os.IBinder;
+import android.os.Looper;
 import android.util.Log;
+import android.util.TypedValue;
+import android.view.Gravity;
+import android.widget.TextView;
+import android.widget.Toast;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -78,6 +85,40 @@ public class BridgeService extends Service {
     /** Grid Start sends this with the game's layout (extra "layout", JSON), or without it to reset. */
     static final String ACTION_LAYOUT = "com.kaddington.wheelbridge.LAYOUT";
 
+    /** The same as LIVE + VIEW, for trying it over adb. */
+    static final String ACTION_NEXT_WHEEL_MODE = "com.kaddington.wheelbridge.NEXT_WHEEL_MODE";
+
+    /** Index in WheelMode.ALL; kept between games and restarts. */
+    static volatile int wheelMode;
+    private final Handler ui = new Handler(Looper.getMainLooper());
+    private Toast toast;
+
+    /** Steps to the next steering response and shows its name over the game. */
+    private void nextWheelMode() {
+        Layout l = activeLayout();
+        if (!l.wheelModes) { Log.i(TAG, "wheel mode: not used by layout " + l.name); return; }
+        final int n = (wheelMode + 1) % WheelMode.ALL.length;
+        wheelMode = n;
+        getSharedPreferences("bridge", MODE_PRIVATE).edit().putInt("wheelMode", n).apply();
+        final WheelMode m = WheelMode.ALL[n];
+        Log.i(TAG, "wheel mode: " + m.name);
+        ui.post(() -> {
+            TextView t = new TextView(this);
+            t.setText("Steering " + (n + 1) + "/" + WheelMode.ALL.length + ": " + m.name + "\n" + m.detail);
+            t.setTextSize(TypedValue.COMPLEX_UNIT_PX, getResources().getDisplayMetrics().heightPixels / 24f);
+            t.setTextColor(Color.WHITE);
+            t.setGravity(Gravity.CENTER);
+            t.setBackgroundColor(0xD0000000);
+            t.setPadding(40, 20, 40, 20);
+            if (toast != null) toast.cancel();
+            toast = new Toast(this);
+            toast.setView(t);
+            toast.setGravity(Gravity.TOP | Gravity.CENTER_HORIZONTAL, 0, 40);
+            toast.setDuration(Toast.LENGTH_SHORT);
+            toast.show();
+        });
+    }
+
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
         startForeground(1, buildNotification());
         if (intent != null && ACTION_LAYOUT.equals(intent.getAction())) {
@@ -86,6 +127,8 @@ public class BridgeService extends Service {
             Log.i(TAG, "LIVE+START: " + (quitOnExit ? "quit RetroArch" : "RetroArch menu"));
         }
         SharedPreferences p = getSharedPreferences("bridge", MODE_PRIVATE);
+        if (!running) wheelMode = Math.floorMod(p.getInt("wheelMode", 0), WheelMode.ALL.length);
+        if (intent != null && ACTION_NEXT_WHEEL_MODE.equals(intent.getAction())) nextWheelMode();
         port = p.getInt("port", 55400);
         gasFloor = p.getInt("gasFloor", 255);
         brakeFloor = p.getInt("brakeFloor", 255);
@@ -184,7 +227,8 @@ public class BridgeService extends Service {
      *     "pedal_stick": true,      pedals also on right stick Y (gas up, brake down)
      *     "wheel_scale": 0.5,       steering at full lock, as a part of the stick's range
      *     "wheel_curve": 1.5,       above 1: gentler near the centre
-     *     "wheel_min": 0.19 }       stick value just off centre, to skip a core's own dead zone
+     *     "wheel_min": 0.19,        stick value just off centre, to skip a core's own dead zone
+     *     "wheel_modes": true }     LIVE + VIEW steps through the steering responses in WheelMode
      * Buttons: B Y SELECT START UP DOWN LEFT RIGHT A X L R L2 R2 L3 R3.
      * START is fixed, and LIVE + START always sends RetroArch's menu (or quit) combo,
      * whatever LIVE sends on its own, so it always opens RetroArch's menu;
@@ -195,7 +239,7 @@ public class BridgeService extends Service {
         int gas = 1 << RP_A | 1 << RP_R2, brake = 1 << RP_B | 1 << RP_L2;
         int shiftUp = 1 << RP_R, shiftDown = 1 << RP_L, view = 1 << RP_R;
         int live = 1 << RP_SELECT;
-        boolean wheelDpad = true, pedalStick = true;
+        boolean wheelDpad = true, pedalStick = true, wheelModes = false;
         double wheelScale = 1, wheelCurve = 1, wheelMin = 0;
     }
 
@@ -225,6 +269,7 @@ public class BridgeService extends Service {
         l.live = mask(j, "live", l.live);
         l.wheelDpad = j.optBoolean("wheel_dpad", l.wheelDpad);
         l.pedalStick = j.optBoolean("pedal_stick", l.pedalStick);
+        l.wheelModes = j.optBoolean("wheel_modes", l.wheelModes);
         l.wheelScale = range(j.optDouble("wheel_scale", l.wheelScale), 0, 1);
         l.wheelCurve = range(j.optDouble("wheel_curve", l.wheelCurve), 0.25, 4);
         l.wheelMin = range(j.optDouble("wheel_min", l.wheelMin), 0, 0.9);
@@ -257,7 +302,8 @@ public class BridgeService extends Service {
                 + " down=" + names(l.shiftDown) + " view=" + names(l.view) + " live=" + names(l.live)
                 + (l.wheelDpad ? " wheel=D-pad" : "") + (l.pedalStick ? " pedals=stick" : "")
                 + (l.wheelScale != 1 || l.wheelCurve != 1 || l.wheelMin != 0
-                   ? " wheel scale=" + l.wheelScale + " curve=" + l.wheelCurve + " min=" + l.wheelMin : "");
+                   ? " wheel scale=" + l.wheelScale + " curve=" + l.wheelCurve + " min=" + l.wheelMin : "")
+                + (l.wheelModes ? " wheel mode=" + WheelMode.ALL[wheelMode].name : "");
     }
 
     static String names(int m) {
@@ -393,7 +439,9 @@ public class BridgeService extends Service {
         byte[] in = new byte[8], kin = new byte[8];
         ByteBuffer msg = ByteBuffer.allocate(MSG_SIZE).order(ByteOrder.LITTLE_ENDIAN);
         int[] want = new int[FIELDS], held = new int[FIELDS];   // held = what RetroArch has
-        boolean gasOn = false, brakeOn = false, wheelNext = true, comboHeld = false;
+        boolean gasOn = false, brakeOn = false, wheelNext = true, comboHeld = false, modeHeld = false;
+        double steered = 0;
+        long lastSteer = System.nanoTime();
         int wheelDir = 0;
         int refresh = 0;
         long lastSlot = 0, lastRefresh = 0, lastFloorSave = System.currentTimeMillis(), lastLog = 0;
@@ -432,14 +480,25 @@ public class BridgeService extends Service {
                     if (combo && !comboHeld && quitOnExit) Log.i(TAG, "LIVE+START: quit combo");
                     comboHeld = combo;
                     Layout lay = activeLayout();
-                    int btn = lay == DEFAULT_LAYOUT ? buttonsFor(raw, gasOn, brakeOn, wheelDir, raState)
-                            : buttonsFor(raw, gasOn, brakeOn, wheelDir, lay);
+                    // LIVE + VIEW: next steering response. Neither reaches the game until both are let go.
+                    int pair = raw & (RAW_LIVE | RAW_VIEW);
+                    if (!modeHeld && !combo && lay.wheelModes && pair == (RAW_LIVE | RAW_VIEW)) {
+                        modeHeld = true;
+                        nextWheelMode();
+                    } else if (pair == 0) modeHeld = false;
+                    int pressed = modeHeld ? raw & ~(RAW_LIVE | RAW_VIEW) : raw;
+                    int btn = lay == DEFAULT_LAYOUT ? buttonsFor(pressed, gasOn, brakeOn, wheelDir, raState)
+                            : buttonsFor(pressed, gasOn, brakeOn, wheelDir, lay);
                     // Only the quit combo while it's held: Start + Select would open the menu.
                     if (combo && quitOnExit) btn = QUIT_COMBO;
                     // Whatever LIVE sends in this game, the menu combo needs Select.
                     else if (combo) btn |= 1 << RP_SELECT;
                     for (int id = 0; id < 16; id++) want[id] = (btn >> id) & 1;
-                    want[F_WHEEL] = steer(wAxis, lay);
+                    long tick = System.nanoTime();
+                    WheelMode mode = WheelMode.ALL[lay.wheelModes ? wheelMode : 0];
+                    steered = mode.smooth(steered, mode.shape(steer(wAxis, lay)), (tick - lastSteer) / 1e6);
+                    lastSteer = tick;
+                    want[F_WHEEL] = clamp((int) Math.round(steered));
                     want[F_PEDALS] = lay.pedalStick ? clamp(Math.round((br - g) * 32767)) : 0;
                     outWheel = want[F_WHEEL]; outPedals = want[F_PEDALS]; outButtons = btn;
 

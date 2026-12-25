@@ -19,4 +19,6 @@ START = START. The D-pad isn't wired to anything, and L is always 0 or 100% here
 
 The numbers are what games get, after PCSX ReARMed's steering curve (`pcsx_rearmed_negcon_response`, now
 "linear", so none): half of the wheel's range reads 50%, full lock 100%. RAW is the byte itself (twist 0-255, centre 128).
+LIVE + VIEW steps through Wheel Bridge's steering responses, which change the twist shown here (half the wheel reads
+50% in Linear, 13% in Cubic).
 A red bar at the bottom means the port has no controller, or one that isn't a neGcon.
