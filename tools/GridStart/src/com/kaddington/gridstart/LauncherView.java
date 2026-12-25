@@ -145,10 +145,8 @@ final class LauncherView extends View {
         drawHeader(c, cfg, sys, games, sel, count);
         drawHero(c, sys, games, sel);
         Config.Game cur = games ? sys.games.get(sel) : null;
-        // A game with settings shows its settings page while you scroll through the games,
-        // as if gas had opened it; only gas makes a row active to change.
-        if (mode == MainActivity.MODE_OPTIONS) drawOptions(c, sys, cur, model.optionRow());
-        else if (cur != null && !cur.options.isEmpty()) drawOptions(c, sys, cur, -1);
+        // A game with settings shows them beside it, ready to change.
+        if (cur != null && !cur.options.isEmpty()) drawOptions(c, sys, cur, model.optionRow());
         else drawPanel(c, sys, cur);
         drawCarousel(c, cfg, sys, games, count);
         drawHints(c, mode, sys, games ? sys.games.get(sel) : null);
@@ -313,7 +311,7 @@ final class LauncherView extends View {
         }
     }
 
-    /** @param row the active row, or -1 for none (shown while scrolling through games) */
+    /** @param row the active row; the one after the last setting is START RACE */
     private void drawOptions(Canvas c, Config.GameSystem sys, Config.Game g, int row) {
         RectF box = new RectF(820, 110, 1240, 640);
         panelFrame(c, box);
@@ -447,14 +445,11 @@ final class LauncherView extends View {
         if (mode == MainActivity.MODE_SYSTEMS) {
             x = hint(c, x, y, "WHEEL", "CHOOSE");
             x = hint(c, x, y, "GAS", sys.direct ? "START" : "SELECT");
-        } else if (mode == MainActivity.MODE_GAMES) {
-            x = hint(c, x, y, "WHEEL", "CHOOSE");
-            x = hint(c, x, y, "GAS", g != null && !g.options.isEmpty() ? "SETTINGS" : "START");
-            if (g != null && !g.options.isEmpty()) x = hint(c, x, y, "START", "QUICK START");
-            x = hint(c, x, y, "BRAKE", "BACK");
         } else {
-            x = hint(c, x, y, "SHIFTER / VIEW", "ROW");
-            x = hint(c, x, y, "WHEEL", "CHANGE");
+            boolean settings = g != null && !g.options.isEmpty();
+            boolean onSetting = settings && model.optionRow() < g.options.size();
+            x = hint(c, x, y, "WHEEL", onSetting ? "CHANGE" : "CHOOSE");
+            if (settings) x = hint(c, x, y, "SHIFTER / VIEW", "SETTINGS");
             x = hint(c, x, y, "GAS", "START");
             x = hint(c, x, y, "BRAKE", "BACK");
         }

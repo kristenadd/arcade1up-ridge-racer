@@ -14,14 +14,17 @@ setup, from a stock cabinet to booting into Grid Start.
 | Screen | Wheel | Gas | Brake | START | Shifter / VIEW |
 |---|---|---|---|---|---|
 | Systems | choose | open the system (or start it, for a system that starts directly) | — | same as gas | — |
-| Games | choose | start the game, or open its settings if it has any | back to systems | start with the last settings | — |
-| Settings | change the value | start | back to games | start | move between rows |
+| Games, on **START RACE** | choose | start the game (its controls splash first) | back to systems | same as gas | move to the game's settings |
+| Games, on a setting | change the value | same as on START RACE | back to START RACE | same as gas | move between rows |
 | Game controls (the splash) | — | start the game | back | start the game | — |
 
 - The wheel steps once as it passes about a fifth of its turn, then repeats,
   faster the further it's turned.
-- Settings open with **START RACE** selected, so gas, gas starts on the last
-  settings.
+- A game's settings are beside it in the list, with **START RACE** selected each time
+  you move to another game. So gas shows the splash and gas again starts, on the last
+  settings. A game with its splash off starts on the first press.
+- After the shifter changes row, the wheel has to come back to the centre before it
+  counts, so a wheel still turned from a setting doesn't switch games.
 - When it comes back from a game, every control has to be let go once before
   anything counts, so a pedal still held from the game does nothing.
 - Choices are remembered: the last system and game, and each game's settings.
@@ -31,7 +34,7 @@ setup, from a stock cabinet to booting into Grid Start.
 | Sound | Plays when |
 |---|---|
 | `move` | the wheel moves the selection, a setting changes, or the shifter changes row (a short tick; fast wheel repeats are kept at least 45 ms apart) |
-| `select` | gas opens a system or a game's settings |
+| `select` | gas opens a system or a game's controls splash |
 | `back` | brake goes back |
 | `start` | a game starts (the launch waits 350 ms so it can be heard) |
 | `error` | a ROM is missing or the app isn't installed |

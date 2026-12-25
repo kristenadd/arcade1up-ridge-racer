@@ -62,6 +62,8 @@ final class CabinetInput implements Runnable {
     private int buttons;
     /** After a game exits, every control must be released once before it counts. */
     private volatile boolean needRelease = true;
+    /** The wheel alone must come back to the centre before it counts. */
+    private volatile boolean needCentre;
 
     CabinetInput(Handler ui, Listener l) { this.ui = ui; this.listener = l; }
 
@@ -133,6 +135,10 @@ final class CabinetInput implements Runnable {
         // Wheel: a step as it passes the threshold, then repeats that speed up with lock.
         int dir = wheelDir != 0 ? (aw > WHEEL_OFF ? (wheel < 0 ? -1 : 1) : 0)
                                 : (aw > WHEEL_ON ? (wheel < 0 ? -1 : 1) : 0);
+        if (needCentre) {
+            if (aw < WHEEL_OFF) needCentre = false;
+            dir = 0;
+        }
         if (dir != 0 && dir != wheelDir) {
             post(dir < 0 ? Ev.LEFT : Ev.RIGHT);
             nextRepeat = now + REPEAT_FIRST_MS;
@@ -154,6 +160,9 @@ final class CabinetInput implements Runnable {
 
     /** Ignore whatever is held until everything has been let go (call on resume). */
     void requireRelease() { needRelease = true; }
+
+    /** Ignore the wheel until it's back at the centre (call when what it changes changes). */
+    void requireWheelCentre() { needCentre = true; }
 
     static float pedal(int raw, int floor) {
         int range = 255 - floor;

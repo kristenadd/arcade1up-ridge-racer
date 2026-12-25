@@ -25,7 +25,7 @@ import java.util.Map;
 
 /**
  * Grid Start: a launcher for the Arcade1Up racing cabinet. Systems first, then a
- * system's games, then (for games that have them) the game's options.
+ * system's games, each with its settings (if it has any) beside it.
  *
  * Content folder: the "root" intent extra, else the first of
  * /storage/emulated/0/GridStart, &lt;SD card&gt;/GridStart and the app's own files dir
@@ -33,7 +33,7 @@ import java.util.Map;
  */
 public class MainActivity extends Activity implements LauncherView.Model, CabinetInput.Listener {
     static final String TAG = "GridStart";
-    static final int MODE_SYSTEMS = 0, MODE_GAMES = 1, MODE_OPTIONS = 2;
+    static final int MODE_SYSTEMS = 0, MODE_GAMES = 1;
 
     private final Handler ui = new Handler(Looper.getMainLooper());
     private LauncherView view;
@@ -184,6 +184,7 @@ public class MainActivity extends Activity implements LauncherView.Model, Cabine
             if (!s.direct && !s.games.isEmpty()) {
                 mode = MODE_GAMES;
                 gameIndex = clamp(prefs.getInt("game." + s.id, 0), s.games.size());
+                selectStartRace();
             }
         }
     }
@@ -216,6 +217,7 @@ public class MainActivity extends Activity implements LauncherView.Model, Cabine
                             sounds.play("select");
                             mode = MODE_GAMES;
                             gameIndex = clamp(prefs.getInt("game." + s.id, 0), s.games.size());
+                            selectStartRace();
                             view.modeChanged();
                         }
                         break;
@@ -223,18 +225,23 @@ public class MainActivity extends Activity implements LauncherView.Model, Cabine
                 }
                 break;
             case MODE_GAMES: {
+                // The game's settings are live here too: the shifter picks a row, and the
+                // wheel changes that setting, or on START RACE moves to another game.
                 Config.Game g = s.games.get(gameIndex);
+                boolean onSetting = optionRow < g.options.size();
                 switch (e) {
-                    case LEFT: moveGame(-1); break;
-                    case RIGHT: moveGame(1); break;
-                    case GAS:
-                        if (g.options.isEmpty()) launch(s, g);
-                        else { sounds.play("select"); mode = MODE_OPTIONS; optionRow = g.options.size(); view.modeChanged(); }
+                    case LEFT: case RIGHT: {
+                        int d = e == CabinetInput.Ev.LEFT ? -1 : 1;
+                        if (onSetting) changeSetting(g, g.options.get(optionRow), d); else moveGame(d);
                         break;
-                    case START: launch(s, g); break;
+                    }
+                    case SHIFT_UP: moveRow(g, -1); break;
+                    case SHIFT_DOWN: case VIEW: moveRow(g, 1); break;
+                    case GAS: case START: launch(s, g); break;
                     case BRAKE:
-                        prefs.edit().putInt("game." + s.id, gameIndex).apply();
                         sounds.play("back");
+                        if (onSetting) { selectStartRace(); input.requireWheelCentre(); break; }
+                        prefs.edit().putInt("game." + s.id, gameIndex).apply();
                         mode = MODE_SYSTEMS;
                         view.modeChanged();
                         break;
@@ -242,31 +249,10 @@ public class MainActivity extends Activity implements LauncherView.Model, Cabine
                 }
                 break;
             }
-            case MODE_OPTIONS: {
-                Config.Game g = s.games.get(gameIndex);
-                int rows = g.options.size() + 1;
-                switch (e) {
-                    case SHIFT_UP: optionRow = (optionRow + rows - 1) % rows; sounds.play("move"); break;
-                    case SHIFT_DOWN: case VIEW: optionRow = (optionRow + 1) % rows; sounds.play("move"); break;
-                    case LEFT: case RIGHT:
-                        if (optionRow < g.options.size()) {
-                            Config.Option o = g.options.get(optionRow);
-                            Map<String, Integer> ch = choices(g);
-                            Integer cur = ch.get(o.id);
-                            int k = (cur == null ? o.defaultIndex : cur) + (e == CabinetInput.Ev.LEFT ? -1 : 1);
-                            if (k >= 0 && k < o.values.size()) { ch.put(o.id, k); saveChoices(g); sounds.play("move"); }
-                        }
-                        break;
-                    case GAS: case START: launch(s, g); break;
-                    case BRAKE: sounds.play("back"); mode = MODE_GAMES; view.modeChanged(); break;
-                    default: break;
-                }
-                break;
-            }
         }
         // Remember where you are on every move, so a restart (an update, a reboot) comes
         // back to the same system and game, not to the last one launched.
-        if (mode != MODE_OPTIONS) saveState();
+        saveState();
         view.invalidate();
     }
 
@@ -296,8 +282,33 @@ public class MainActivity extends Activity implements LauncherView.Model, Cabine
         int n = s.games.size();
         if (n < 2) return;
         gameIndex = (gameIndex + d + n) % n;
+        selectStartRace();
         sounds.play("move");
         view.moved(d);
+    }
+
+    /** START RACE is the row after the last setting (the only row for a game without settings). */
+    private void selectStartRace() {
+        optionRow = config.systems.get(systemIndex).games.get(gameIndex).options.size();
+    }
+
+    private void moveRow(Config.Game g, int d) {
+        if (g.options.isEmpty()) return;
+        int rows = g.options.size() + 1;
+        optionRow = (optionRow + d + rows) % rows;
+        // A wheel still turned from the last row mustn't change this one, or switch games.
+        input.requireWheelCentre();
+        sounds.play("move");
+    }
+
+    private void changeSetting(Config.Game g, Config.Option o, int d) {
+        Map<String, Integer> ch = choices(g);
+        Integer cur = ch.get(o.id);
+        int k = (cur == null ? o.defaultIndex : cur) + d;
+        if (k < 0 || k >= o.values.size()) return;
+        ch.put(o.id, k);
+        saveChoices(g);
+        sounds.play("move");
     }
 
     /** Keys: a keyboard or gamepad off the cabinet, and the cabinet's own key events when the raw devices aren't readable. */

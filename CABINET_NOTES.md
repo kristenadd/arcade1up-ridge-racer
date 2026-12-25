@@ -509,7 +509,7 @@ These were open before ADB access. All but one have since been answered on the c
 
 ## 9. Grid Start: a launcher of our own (`tools/GridStart`, 2026-12-20)
 
-A launcher laid out and driven like the stock one (carousel along the bottom, a panel on the right where the leaderboard sits; wheel to choose, gas to select, brake to go back), with its own look. It lists systems first, then a system's games, then a game's settings if it has any. [tools/GridStart/README.md](tools/GridStart/README.md) has the controls, the content folder and the JSON formats.
+A launcher laid out and driven like the stock one (carousel along the bottom, a panel on the right where the leaderboard sits; wheel to choose, gas to select, brake to go back), with its own look. It lists systems first, then a system's games, each with its settings (if it has any) live beside it: the shifter picks a row, the wheel changes it, and on START RACE the wheel moves between games. [tools/GridStart/README.md](tools/GridStart/README.md) has the controls, the content folder and the JSON formats.
 
 - **Package** `com.kaddington.gridstart`, targetSdk 25, so it can read `/dev/umidokey3` and `/dev/umidokey` itself (it doesn't need the Wheel Bridge). Not a HOME app yet.
 - **Content** is built from an art folder (one subfolder per system) by `make_content.py` into `tools/GridStart/content/GridStart` (21 MB: 8 systems, 49 games). Each system has a `system.json`; each game has a sidecar `<game>.json` with its title, vars, launch overrides and options.
