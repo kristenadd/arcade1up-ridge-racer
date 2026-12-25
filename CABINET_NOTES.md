@@ -75,6 +75,7 @@ Section 0 is a porting guide: the hardware, what software can run on it, and mea
 - **Buttons:** `/dev/umidokey`, P1 as a 16-bit little-endian word: START `0x0020`, shift up `0x0040`, VIEW `0x0080`, LIVE `0x0200`, shift down `0x4000`.
 - **Who can read them:** apps with `targetSdkVersion` 25 or lower, which run in the `untrusted_app_25` SELinux domain. Higher targets are refused. Grid Start, the Wheel Bridge and Keisho all target 25 for this reason.
 - **Key events:** the same controls also arrive as ordinary key events, digital only, from the `umidokey2` and `robot` devices (§4). Those are enough for menus.
+- **Games must explicitly ignore `umidokey2`.** It repeats the wheel as D-pad left/right and gas/brake as A/B, so a game that accepts its events gets digital steering and pedals on top of the analog values from `/dev/umidokey3`. Not binding it isn't enough, because an engine's default gamepad or keyboard mapping can still pick it up. Filter by device name (`event.getDevice().getName()`) and consume the event, so Android doesn't turn an unhandled A/B into its fallback select/back key. Use it for menus at most, never during play. For RetroArch, see §5.
 - **No virtual gamepad:** apps can't write `/dev/uinput`. RetroArch gets the analog controls through the Wheel Bridge's Network RetroPad, and a port can read the devices directly.
 - Details are in §2, §4 and §5.
 
@@ -482,7 +483,7 @@ How it works:
 
 **How sets are checked:** by CRC against each core's own DAT: FBNeo (libretro `master`) and MAME 2003-Plus (`metadata/mame2003-plus.xml`, which is cut off at the end and has to be parsed leniently). A set loads as-is only if every ROM in it, or in its parent or BIOS set, matches. The same game often needs a different set for each core. For example:
 - FBNeo's Rad Mobile and Rad Rally sets fail MAME 2003-Plus's check, and the reverse is also true.
-- Cruis'n USA/World, Hard Drivin', Race Drivin' and Off Road Challenge are only in MAME 2003-Plus.
+- Cruis'n USA/World, Hard Drivin', Race Drivin' and Off Road Challenge are only in MAME 2003-Plus. (Grid Start launches a native port of the two Drivin' games since 2026-12-25.)
 - RoadBlasters needs `atarisy1.zip` for FBNeo but loads as-is in MAME 2003-Plus.
 - FBNeo's Daytona USA needs the `model1io.zip` BIOS beside it.
 
@@ -548,6 +549,17 @@ A launcher laid out and driven like the stock one (carousel along the bottom, a 
   - Checked by drawing demo frames both ways: identical apart from at most 8 pixels per frame along seams. Build with `CABFLAGS="-DCABPROF -DCABCOMPARE"` to repeat that (log tag CABCMP), or with `CABFLAGS=-DCABPROF` for timings.
   - Five-minute run (demo and driving): no crash; RetroArch grew from 309 to 345 MB, mostly when a game started. One hitch of 120–140 ms remains, right after choosing the driver, when the city loads.
   - Tried without gain: sampler objects, a texture copy per wrap mode.
+- **More Naomi games (2026-12-25), ROMs on the SD card and in Grid Start.** Tried with injected input; the real wheel, pedals and shifter are not tried yet.
+
+  | Game | Set | Core | Result |
+  |---|---|---|---|
+  | 18 Wheeler | `18wheelr` | stock | picture complete, 22-23 fps driving; low/high, reverse and view checked. Lite leaves out the map and flat pictures, as on the Dreamcast |
+  | Initial D Arcade Stage | `initdexp` (English) | stock (Naomi 2, which Lite doesn't have) | 63 fps in menus, 22-24 in a race; 430 MB in RAM, with 193 MB of swap in use |
+  | Initial D Arcade Stage Ver. 2 | `initdv2e` (English; disc in `initdv2j/`) | stock | menus work; 22 fps in the pre-race scene, driving not measured |
+  | F355 Challenge | `f355`, `f355twin` | none | **doesn't run**: Lite stops at "Looking for master" (it wants more linked Naomi boards), the stock core's Android build doesn't start it. Its entry is `hidden` |
+  | Wave Runner GP | `wrungp` | Lite boots it | not in Grid Start: no artwork, and its controls (handlebar, roll, pitch) aren't mapped |
+
+  The stock core forces free play, so these need no coin. They take about 45 s to reach the title.
 - **Crazy Taxi remap** (`config/remaps/Flycast/crzytaxi.rmp`): the bridge's wheel-as-D-pad Up/Down was changing gear, so Up/Down are unmapped and shift up (R) = Up (Drive), shift down (L) = Down (Reverse).
 - **PS1 neGcon for every game** (`config/remaps/PCSX-ReARMed/PCSX-ReARMed.rmp`, `input_libretro_device_p1 = 773`): wheel = twist, gas = I and brake = II (analog right stick Y; the bridge's digital A/B/R2/L2 are unmapped so they can't force full throttle or brake), shift up and VIEW (R) = A, shift down (L) = B, D-pad Up/Down unmapped. `PCSX-ReARMed.opt`: `pcsx_rearmed_negcon_response = "cubic"` (linear and quadratic were too twitchy); back to `"linear"`, the default with no curve, at the owner\'s request on 2026-12-24.
 
@@ -573,6 +585,7 @@ Measured on the cabinet in each game's attract demo, with vsync on at 63.65 Hz, 
 | OutRunners (native recompiled port, `io.github.cheviman.outrunners`) | — | **full speed** | — | Grid Start launches the port (2026-12-21) |
 | Rad Rally | System 32 | 37–56, 97% | 31–53 (`roms/mame2003/radr.zip`) | FBNeo until 2026-12-22 |
 | Rad Rally (native port, `io.github.radrally`, radrally-recomp) | — | **60, full speed** | — | Grid Start launches the port (2026-12-22) |
+| Hard Drivin', Race Drivin' (native port, `io.github.harddrivin`, harddrivin-decomp) | — | **60, full speed** (demo driving) | — | Grid Start launches the port (2026-12-25), with free play and difficulty as options. The board's thread is kept off core 0, which takes the display, GPU and USB interrupts |
 | Rad Mobile | System 32 | 36–47, 97% | ~30 (`roms/mame2003/radm.zip`) | FBNeo |
 
 Without frame skip, only the two OutRun-board games reach full speed. The other four are limited by one A53 core emulating the main CPUs (the System 32's NEC V60, the Y Board's three 68000s), with drawing about half the work. Tried without effect:
@@ -616,6 +629,7 @@ The MAME 2003-Plus runs of Rad Mobile and Rad Rally used that core's own sets, w
 
 - **Power Drift on MAME 2003-Plus (confirmed on the cabinet: gas, brake, steering and shifter all work):** gas and brake didn't work before this. The core's default "RetroPad" layout binds Pedal 1 to button 6 (= R) and Pedal 2 to button 5 (= L), on/off only. It assigns no analog axis by default. The Gear Shift is `IPT_BUTTON1 | IPF_TOGGLE` (= B). Its layout: gas R, brake L, shifter and VIEW B.
 - **PS1:** gas and brake send no digital buttons, so I/II follow the right stick. Otherwise the bridge's A/R2 and B/L2 would have forced full throttle and made the brake accelerate (neGcon I also reads B). The wheel isn't a D-pad. Since 2026-12-24: shift down (lever up) = L, shift up (lever down) = R, VIEW = B (RetroPad X), LIVE = A. Before that, the shifter was A/B and VIEW was A.
+- **PS1 steering responses (Wheel Bridge 0.4, built 2026-12-24, NOT yet installed or tried on the cabinet):** with `wheel_modes` in the layout, LIVE + VIEW steps through Linear, Gentle (power 1.5), Quadratic, Cubic, and Linear and Gentle with a 60 ms low-pass filter, and shows the name in a toast. Half the wheel gives 50, 35, 25 and 13%. It's done in the bridge because the core only takes its own `negcon_response` from its options menu or file; that option must stay "linear" or the two curves multiply. If one button goes down before the other, the game sees that one briefly. `adb shell am start-foreground-service -n com.kaddington.wheelbridge/.BridgeService -a com.kaddington.wheelbridge.NEXT_WHEEL_MODE` does the same as the buttons.
 - **Crazy Taxi:** shift up = Up (Drive), shift down = Down (Reverse), no wheel D-pad.
 - **Pole Position I and II (FBNeo), installed 2026-12-24, starts fine, steering not yet judged in a race:** the steering was far too sensitive. Their layout now has `wheel_scale` 0.5, `wheel_curve` 1.5 and `wheel_min` 0.19 (Wheel Bridge 0.3), which halves the turn rate at full lock (calculated: 3.96 to 1.95 counts per frame) and softens it in between. FBNeo's Analog Speed option doesn't work for this: the gas pedal is scaled too, so 50% gives about half throttle. If it needs tuning, change `wheel_scale` first.
 - **RoadBlasters controls, 2026-12-24:** VIEW A (gun), shifter Y (special weapon, not tried with the real shifter), LIVE coin, no brake in the game. The default layout fired with the gas pedal and drove with VIEW. Gas is analog, through the right stick (`pedal_stick`): half a pedal held 071 on the cabinet and full gas passed 099, with injected input.
@@ -627,6 +641,7 @@ The MAME 2003-Plus runs of Rad Mobile and Rad Rally used that core's own sets, w
 - **Free play, attract sound and USA settings (2026-12-24), for the five games still on FBNeo and MAME:**
   - Pole Position I and II: core options `fbneo-dipswitch-<set>-Coin_A` "Free Play", `-Demo_Sounds` "On", `-Speed_Unit` "mph" in `config/FinalBurn Neo/FinalBurn Neo.opt`. The Pole Position II ROM is the Japanese set, so its text stays Japanese; the USA one is `polepos2a`, whose ROMs aren't on the cabinet.
   - RoadBlasters, Hard Drivin', Race Drivin': set in the games' own service menus and saved in `nvram/*.nv`. Free Play is the last choice under **Bonus Adder** on the Coin Options page, not under Coin Mode. RoadBlasters has Music In Attract Mode (on). The Drivin' games have no attract sound setting; both were already on miles per hour.
+  - (Hard Drivin' and Race Drivin' are a native port since 2026-12-25: free play and difficulty are options in Grid Start, and the MAME `.nv` files are no longer used.)
   - Race Drivin' asked for control calibration on every start because it had never been saved. It's now calibrated (wheel 256-3840, brake 4080). Its manual shifter isn't properly calibrated.
   - Service mode is F2 on a keyboard and is remembered, so turn it off before quitting. The `.nv` files are only written on a normal quit, not when RetroArch is force-stopped. Copies are in `downloads/mame2003-plus-android/cabinet-settings-2026-12-24/`.
 - The Flycast remap was removed; the PCSX-ReARMed remap now only sets the device type.
@@ -667,3 +682,10 @@ The Ridge Racer system in Grid Start lists the five games, in this order: Ridge 
   The names are the user's; Ridge Racer 2's cars wear the numbers 1–8 in this order. The Ace Drivers accept all eight, though the stock screen only offers 1–4 for them. Grid Start sends 0–7. The stock launcher also sends `user_id` and `user_token` (its online account, for leaderboards); Grid Start doesn't. Grid Start's defaults match what the cabinet's stock settings were set to on 2026-12-20: mph, Easy, car 1, feedback on, except that car type now starts at 0, the first car.
 - Returning: START + LIVE held for a second brings Grid Start back, and the game app is closed. "Arcade1Up Launcher" opens the stock launcher as before (brake on its home screen, or START + LIVE).
 - **Stock launcher carousel showing only Ridge Racer:** once, after a long uptime with many restarts, its game carousel held only Ridge Racer, so the wheel had nothing to move to. A reboot brought the other games back. Closing it on return wasn't the cause (checked with `am kill`).
+
+## 16. The controls splash (2026-12-25)
+
+- The Ridge Racer game app's "GAME CONTROLS" screens are five whole 1280×960 textures in `assets/bin/Data/data.unity3d`: `Ride-Racer_`, `Ride-Racer-2_`, `Rave-Racer_`, `Ace-Driver_` and `Victory-Lap-_Game-Controls_v2` (sic). The logo and labels are part of the picture.
+- The same scene without anything on it is `icon_racer_game_background.png` in `com.arcade`, in brighter colours.
+- Grid Start uses them for a splash of its own before the other games (`tools/GridStart/make_splash.py`, README "The controls splash"). **Installed on the cabinet 2026-12-25**: opening it, brake, and starting Race Drivin' from it work there with injected keys; not yet tried with the real pedals. The labels were added to the cabinet's own JSON files, which hold games the Mac's content folder lacks; the files before that are in `tools/GridStart/content/cabinet-json-before-splash-2026-12-25/`.
+- The labels come from each port's README or source and the `controls` layouts, not from trying each control in each game. Three ports read the lever the other way round from the rest: Power Drift and Rad Rally (up = high gear) and OutRunners (up = shift up). OutRun 2006 sends R1 for up and L1 for down, taken here as shift up and down.

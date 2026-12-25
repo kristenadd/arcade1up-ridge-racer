@@ -52,6 +52,9 @@ public class MainActivity extends Activity implements LauncherView.Model, Cabine
     /** Option choices per "system/game", as option id → value index. */
     private final Map<String, Map<String, Integer>> choices = new HashMap<>();
     private long launchedAt;
+    /** The controls splash, while it's up: its labels, and what gas or START then starts. */
+    private JSONObject splash;
+    private Runnable afterSplash;
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
@@ -77,6 +80,7 @@ public class MainActivity extends Activity implements LauncherView.Model, Cabine
         hideSystemUi();
         input.start();
         input.requireRelease();
+        closeSplash();
         ReturnWatcher.stop(this);   // back in front: nothing left to watch
         BridgeLayout.send(this, null);   // and the bridge back to its default layout
         // Back from a game: pick up any edits to the content folder.
@@ -110,6 +114,7 @@ public class MainActivity extends Activity implements LauncherView.Model, Cabine
 
     private void reload() {
         ui.removeCallbacks(retryLoad);
+        closeSplash();
         Map<String, String> builtins = new LinkedHashMap<>();
         String internal = Environment.getExternalStorageDirectory().getAbsolutePath();
         String sd = findSdCard();
@@ -134,6 +139,7 @@ public class MainActivity extends Activity implements LauncherView.Model, Cabine
             for (String w : config.warnings) Log.w(TAG, w);
             if (!config.warnings.isEmpty()) showMessage(config.warnings.get(0));
             restoreState();
+            images.get(config.splashImage, LauncherView.W);   // ready before it's needed
             sounds.load(this, root, config.soundVolume, config.sounds);
         } catch (Exception e) {
             Log.e(TAG, "load", e);
@@ -196,6 +202,7 @@ public class MainActivity extends Activity implements LauncherView.Model, Cabine
 
     @Override public void onInput(CabinetInput.Ev e) {
         if (config == null || config.systems.isEmpty()) return;
+        if (splash != null) { onSplashInput(e); return; }
         Config.GameSystem s = config.systems.get(systemIndex);
         switch (mode) {
             case MODE_SYSTEMS:
@@ -260,6 +267,19 @@ public class MainActivity extends Activity implements LauncherView.Model, Cabine
         // Remember where you are on every move, so a restart (an update, a reboot) comes
         // back to the same system and game, not to the last one launched.
         if (mode != MODE_OPTIONS) saveState();
+        view.invalidate();
+    }
+
+    /** On the controls splash, gas or START starts the game and brake goes back. */
+    private void onSplashInput(CabinetInput.Ev e) {
+        if (launchedAt != 0) return;   // already on its way
+        if (e == CabinetInput.Ev.GAS || e == CabinetInput.Ev.START) afterSplash.run();
+        else if (e == CabinetInput.Ev.BRAKE) { sounds.play("back"); closeSplash(); }
+    }
+
+    private void closeSplash() {
+        splash = null;
+        afterSplash = null;
         view.invalidate();
     }
 
@@ -330,6 +350,14 @@ public class MainActivity extends Activity implements LauncherView.Model, Cabine
             Log.w(TAG, "missing " + r.missing);
             return;
         }
+        if (r.splash == null) { start(s, g, r); return; }
+        sounds.play("select");
+        splash = r.splash;
+        afterSplash = new Runnable() { public void run() { start(s, g, r); } };
+        view.invalidate();
+    }
+
+    private void start(final Config.GameSystem s, final Config.Game g, final Config.Resolved r) {
         try {
             Intent i = Launch.build(this, r.spec);
             Log.i(TAG, "launch " + (g != null ? s.id + "/" + g.id : s.id) + ": " + Launch.describe(i));
@@ -359,6 +387,7 @@ public class MainActivity extends Activity implements LauncherView.Model, Cabine
     private void failed(Exception ex, Config.Resolved r, Config.GameSystem s, Config.Game g) {
         Log.e(TAG, "launch", ex);
         launchedAt = 0;
+        closeSplash();
         sounds.play("error");
         String why = ex instanceof android.content.ActivityNotFoundException
                 ? r.spec.optString("package") + " isn't installed" : ex.getMessage();
@@ -387,6 +416,7 @@ public class MainActivity extends Activity implements LauncherView.Model, Cabine
     @Override public int optionRow() { return optionRow; }
     @Override public String message() { return message; }
     @Override public String error() { return error; }
+    @Override public JSONObject splash() { return splash; }
 
     @Override public Map<String, Integer> choices(Config.Game g) {
         String key = g.dir.getName() + "/" + g.id;

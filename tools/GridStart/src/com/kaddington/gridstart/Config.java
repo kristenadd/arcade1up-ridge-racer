@@ -54,6 +54,9 @@ final class Config {
         JSONObject vars = new JSONObject();
         JSONObject launch = new JSONObject();
         final List<Option> options = new ArrayList<>();
+        /** "ShowSplashscreen", or null if it doesn't say; and the "splash" labels. */
+        Boolean showSplash;
+        JSONObject splash;
     }
 
     static final class GameSystem {
@@ -70,6 +73,9 @@ final class Config {
         /** What the system holds, for the count ("item"): "3 GAMES", or "3 APPS" for "app". */
         String item = "game";
 
+        Boolean showSplash;
+        JSONObject splash;
+
         String count() { return games.size() + " " + item.toUpperCase() + (games.size() == 1 ? "" : "S"); }
 
         final List<Game> games = new ArrayList<>();
@@ -81,6 +87,10 @@ final class Config {
     float soundVolume = 0.8f;
     JSONObject vars = new JSONObject();
     JSONObject launchers = new JSONObject();
+    /** The picture under the controls splash, or null if there is none (then no splash is shown). */
+    File splashImage;
+    boolean showSplash;
+    JSONObject splash;
     final List<GameSystem> systems = new ArrayList<>();
     final List<String> warnings = new ArrayList<>();
 
@@ -99,6 +109,10 @@ final class Config {
         for (Map.Entry<String, String> e : builtins.entrySet())
             if (!c.vars.has(e.getKey())) put(c.vars, e.getKey(), e.getValue());
         c.launchers = top.optJSONObject("launchers") != null ? top.optJSONObject("launchers") : new JSONObject();
+
+        c.splashImage = image(root, top.optString("splash_image", "splash"));
+        c.showSplash = top.optBoolean("ShowSplashscreen", false);
+        c.splash = top.optJSONObject("splash");
 
         File sysDir = new File(root, top.optString("systems_dir", "systems"));
         File[] dirs = sysDir.listFiles();
@@ -132,6 +146,8 @@ final class Config {
         if (j.optJSONObject("vars") != null) s.vars = j.optJSONObject("vars");
         if (j.optJSONObject("launch") != null) s.launch = j.optJSONObject("launch");
         s.direct = j.optBoolean("direct", false);
+        s.showSplash = flag(j, "ShowSplashscreen");
+        s.splash = j.optJSONObject("splash");
         s.item = j.optString("item", s.item);
         s.cabinetInGames = j.optBoolean("cabinet_in_games", false);
         if (s.direct) return s;
@@ -181,6 +197,8 @@ final class Config {
         }
         if (j.optJSONObject("vars") != null) g.vars = j.optJSONObject("vars");
         if (j.optJSONObject("launch") != null) g.launch = j.optJSONObject("launch");
+        g.showSplash = flag(j, "ShowSplashscreen");
+        g.splash = j.optJSONObject("splash");
         JSONArray opts = j.optJSONArray("options");
         if (opts == null) return;
         for (int i = 0; i < opts.length(); i++) {
@@ -218,6 +236,8 @@ final class Config {
     static final class Resolved {
         JSONObject spec;
         Map<String, String> vars;
+        /** The controls splash's labels, or null to start without one. */
+        JSONObject splash;
         final List<String> missing = new ArrayList<>();
     }
 
@@ -264,6 +284,16 @@ final class Config {
         Resolved r = new Resolved();
         r.vars = v;
         r.spec = (JSONObject) fillAll(spec, v);
+        // The game says whether it has a splash, else its system, else launcher.json.
+        boolean show = g != null && g.showSplash != null ? g.showSplash
+                : s.showSplash != null ? s.showSplash : showSplash;
+        if (show && splashImage != null) {
+            JSONObject labels = new JSONObject();
+            merge(labels, splash);
+            merge(labels, s.splash);
+            if (g != null) merge(labels, g.splash);
+            r.splash = (JSONObject) fillAll(labels, v);
+        }
         JSONArray req = r.spec.optJSONArray("requires");
         if (req != null)
             for (int i = 0; i < req.length(); i++) {
@@ -327,6 +357,9 @@ final class Config {
         } catch (Exception ignored) {
         }
     }
+
+    /** A true/false setting, or null if it isn't there. */
+    static Boolean flag(JSONObject j, String k) { return j.has(k) ? (Boolean) j.optBoolean(k) : null; }
 
     static void addAll(Map<String, String> m, JSONObject o) {
         if (o == null) return;

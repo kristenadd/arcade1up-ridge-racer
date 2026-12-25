@@ -16,6 +16,7 @@ setup, from a stock cabinet to booting into Grid Start.
 | Systems | choose | open the system (or start it, for a system that starts directly) | — | same as gas | — |
 | Games | choose | start the game, or open its settings if it has any | back to systems | start with the last settings | — |
 | Settings | change the value | start | back to games | start | move between rows |
+| Game controls (the splash) | — | start the game | back | start the game | — |
 
 - The wheel steps once as it passes about a fifth of its turn, then repeats,
   faster the further it's turned.
@@ -55,6 +56,7 @@ a game exits.
 ```
 GridStart/
   launcher.json                 global vars and launcher templates
+  splash.png                    the controls splash's picture (make_splash.py)
   systems/
     Sega Model 2/
       system.json               this system: name, order, launcher, vars
@@ -125,6 +127,60 @@ panel inside the system as well. Out Run is set up this way.
 An option's value fills `${<option id>}`, and the value's own `vars` fill in
 more. That covers any change an option makes to the launch: an extra, a core,
 a ROM, a config file.
+
+### The controls splash (`ShowSplashscreen`)
+
+Before a game starts, Grid Start can show the cabinet's "GAME CONTROLS" picture with the
+game's logo and what each control does. Gas or START starts the game, brake goes back.
+
+```json
+{
+  "title": "Turbo Out Run",
+  "ShowSplashscreen": true,
+  "splash": {
+    "view": "Turbo",
+    "live": "Insert coin",
+    "lever_up": "Low gear",
+    "lever_down": "High gear"
+  }
+}
+```
+
+- Both keys work in `launcher.json`, a `system.json` and a game's sidecar. For
+  `ShowSplashscreen`, the game's wins over its system's, and that over `launcher.json`'s
+  (missing everywhere = no splash). `launcher.json` turns it on; the Ridge Racer system
+  turns it off, because that app shows its own, and so does Settings.
+- `splash` labels are merged the same way, one by one, so a game only lists what differs.
+  `""` leaves a control without a label or pointer line.
+- Labels can hold `${variables}`, including the chosen options, and `\n` for a new line. They
+  wrap and shrink to fit.
+- With no `splash.png`, no splash is shown.
+
+| Label | Points to |
+|---|---|
+| `start`, `view`, `live` | the three buttons |
+| `steering`, `gas`, `brake` | the wheel and pedals |
+| `lever_up`, `lever_down` | the shifter, pushed up and pulled down. Most games shift **up** when it's pulled **down** |
+| `shifter` | the shifter, one label for both ways (used instead of the two above) |
+| `quit` | the yellow line under the wheel |
+| `note` | a line of anything else, under that |
+| `logo_outline` | not a label: `true` puts a pale edge around a logo that gets lost in the blue sky |
+
+`splash_labels.py` holds the labels for every game. `make_content.py` adds them to the JSON
+files that have none, and `python3 splash_labels.py <content folder>` does only that, to a
+folder that already exists. A `splash` that's already in a file is left as it is.
+
+**The picture** comes from the cabinet's own APKs. The Ridge Racer app has five finished
+pictures (1280×960, in its Unity data), one per game. `make_splash.py` takes one and paints
+out the logo, labels and lines, using the same scene without them from the stock launcher:
+
+```bash
+python3 -m venv /tmp/splash && /tmp/splash/bin/pip install UnityPy pillow numpy opencv-python-headless
+/tmp/splash/bin/python tools/GridStart/make_splash.py APKs/from-cabinet/ridgegame-system.apk \
+    APKs/from-cabinet/com.arcade-V1.0.23.apk tools/GridStart/content/GridStart/splash.png
+```
+
+It's Arcade1Up's and Namco's artwork, so like the rest of the content folder it isn't in git.
 
 ### Launch specs
 
@@ -218,6 +274,10 @@ Start comes back to the front, it resets the bridge to the default.
   steering for one game. `wheel_scale` (0-1) is how much of the stick full lock
   gives; a `wheel_curve` above 1 is gentler near the centre; `wheel_min` is the
   stick value just off centre, to skip a core's own dead zone. Defaults: 1, 1, 0.
+- `wheel_modes` (Wheel Bridge 0.4): `true` lets LIVE + VIEW step through the steering
+  responses while the game runs, with the new one's name shown at the top of the screen: Linear, Gentle, Quadratic,
+  Cubic, then Linear and Gentle with smoothing. The choice is remembered and shared by every
+  game that has this on. Default: false. The list is in `tools/WheelBridge/src/.../WheelMode.java`.
 - A key that's missing keeps the default value: gas `A+R2`, brake `B+L2`, shift
   up `R`, shift down `L`, VIEW `R`, LIVE `SELECT`, `wheel_dpad` true, `pedal_stick` true.
 - START can't be changed, and LIVE + START always opens RetroArch's menu,
@@ -234,9 +294,11 @@ Start comes back to the front, it resets the bridge to the default.
 | Where | Layout | Why |
 |---|---|---|
 | Dreamcast (`system.json`) | gas `R2`, brake `L2`, lever down (shift up) `B`, lever up (shift down) `A`, LIVE `Y`, VIEW `X`, no wheel D-pad | the Dreamcast's triggers, A, B, X and Y; only a keyboard's arrows are the D-pad |
-| PlayStation (`system.json`) | gas and brake `[]`, lever down (shift up) `R`, lever up (shift down) `L`, VIEW `X`, LIVE `A`, no wheel D-pad | the neGcon reads twist and I/II from the sticks; neGcon A and B are RetroPad A and X |
+| PlayStation (`system.json`) | gas and brake `[]`, lever down (shift up) `R`, lever up (shift down) `L`, VIEW `X`, LIVE `A`, no wheel D-pad, `wheel_modes` (LIVE + VIEW changes the steering response) | the neGcon reads twist and I/II from the sticks; neGcon A and B are RetroPad A and X |
 | Atari `roadblst.json` | gas and brake `[]` (gas is the right stick), VIEW `A`, shifter `Y`, no wheel D-pad | `mame2003_plus_dial` reads the gas from the right stick; the gun is A and the special weapon Y, so the default gas (A + R2) fired the gun |
 | Naomi `crzytaxi.json` | shift up `UP`, shift down `DOWN`, no wheel D-pad | Flycast reads Drive/Reverse from D-pad Up/Down |
+| Naomi, 18 Wheeler | gas `R2`, brake `L2`, lever up `A` (low/high), lever down `Y` (reverse), VIEW `DOWN`, LIVE `B` (horn), no wheel D-pad or pedal stick | the Naomi's buttons 2, 3 and 1; free play is on, so LIVE needn't be the coin |
+| Naomi, both Initial D games | gas `R2`, brake `L2`, lever up `A` (gear down), lever down `B` (gear up), VIEW `DOWN`, no wheel D-pad or pedal stick | the Naomi's buttons 2 and 1, and D-pad Down for the view |
 
 The bridge's status screen and log (`adb logcat -s WheelBridge`) show the layout
 in effect.
@@ -409,9 +471,10 @@ open `Download/retroarch-cores`, and install each core in turn:
 | Core | Used for |
 |---|---|
 | `fbneo` | Out Run, Turbo Out Run, Rad Mobile, Pole Position I and II |
-| `mame2003_plus` | Hard Drivin', Race Drivin' |
+| `mame2003_plus` | none since 2026-12-25 (Hard Drivin' and Race Drivin' are a native port, `io.github.harddrivin`) |
 | `mame2003_plus_dial` | RoadBlasters (built by `downloads/mame2003-plus-android/build.sh`) |
-| `flycast` | Naomi (Crazy Taxi) and Dreamcast |
+| `flycast` | Naomi (18 Wheeler, Initial D Arcade Stage 1 and 2) and 18 Wheeler on the Dreamcast |
+| `flycast_lite` | Naomi (Crazy Taxi) and the other Dreamcast games (built by `downloads/flycast-lite-android/build.sh`) |
 | `pcsx_rearmed` | PlayStation |
 
 ### 5. Copy BIOS files and ROMs
@@ -442,7 +505,7 @@ cab push $L/PS1/. $S/psx/
 | Folder | Holds | Named |
 |---|---|---|
 | `arcade/` | MAME/FBNeo sets | by set: `outrun.zip`, `crusnusa.zip`, … |
-| `naomi/` | Naomi sets | `crzytaxi.zip` |
+| `naomi/` | Naomi sets, with GD-ROM discs in a folder named for the parent set | `crzytaxi.zip`, `18wheelr.zip`, `initdexp.zip` + `initdexp/gds-0025a.chd`, `initdv2e.zip` + `initdv2j/gds-0027.chd`, `naomi2.zip` |
 | `dreamcast/` | discs | like the game's image: `Crazy Taxi (USA).chd` |
 | `psx/` | discs | like the game's image: `Ridge Racer (USA).chd` |
 
@@ -522,6 +585,7 @@ Known limits:
 |---|---|
 | Grid Start's code | `tools/GridStart/build.sh` then `cab install -r -g tools/GridStart/GridStart.apk` |
 | Art or JSON | `make_content.py` again, then the `cab push … /storage/emulated/0/GridStart/` line; Grid Start rereads the folder whenever a game exits (or press F5 on a keyboard) |
+| The splash's labels | edit `splash` in the game's JSON on the cabinet, or in the content folder and push it |
 | RetroArch settings | stop RetroArch with `cab shell am force-stop com.retroarch.ra32` before pushing anything into its folders |
 
 ### Undoing it

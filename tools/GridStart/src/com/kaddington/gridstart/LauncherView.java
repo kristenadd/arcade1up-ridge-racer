@@ -15,6 +15,8 @@ import android.graphics.Typeface;
 import android.os.SystemClock;
 import android.view.View;
 
+import org.json.JSONObject;
+
 import java.io.File;
 import java.util.List;
 import java.util.Map;
@@ -42,6 +44,8 @@ final class LauncherView extends View {
         Map<String, Integer> choices(Config.Game g);
         String message();
         String error();
+        /** The controls splash's labels while it's up, else null. */
+        JSONObject splash();
     }
 
     private final Model model;
@@ -52,6 +56,7 @@ final class LauncherView extends View {
     private final Typeface plain = Typeface.create("sans-serif-condensed", Typeface.BOLD);
     private final RectF r = new RectF();
     private final Rect src = new Rect();
+    private final SplashView splash = new SplashView();
 
     // Animation state: carousel position eases toward the selected index.
     private float carouselPos;
@@ -100,6 +105,20 @@ final class LauncherView extends View {
         boolean games = mode != MainActivity.MODE_SYSTEMS;
         int count = games ? sys.games.size() : cfg.systems.size();
         int sel = games ? model.gameIndex() : model.systemIndex();
+
+        JSONObject labels = model.splash();
+        if (labels != null) {
+            Config.Game g = games ? sys.games.get(sel) : null;
+            File logo = g != null ? g.logo : sys.logo;
+            Bitmap picture = images.get(cfg.splashImage, W), l = images.get(logo, 900);
+            // Black until both are read, so the title doesn't flash up before the logo.
+            c.drawColor(0xFF000000);
+            if (picture != null && (l != null || logo == null))
+                splash.draw(c, picture, l, g != null ? g.title : sys.name, labels);
+            c.restore();
+            lastFrame = 0;
+            return;
+        }
 
         // Ease animations.
         if (carouselMode != (games ? 1 : 0) || carouselSystem != model.systemIndex()) {

@@ -7,7 +7,8 @@ The art folder has one folder per system, holding logo.png, background.png,
 cabinet.png (all optional) and one logo image per game. This copies the images
 (shrinking any over 1600 px, since the cabinet has about 1 GB of RAM) and
 writes launcher.json, each system.json and each game's sidecar <game>.json.
-Existing JSON files are kept unless --force is given, so hand edits survive.
+Existing JSON files are kept unless --force is given, so hand edits survive; the controls
+splash's settings (splash_labels.py) are added to those that have none.
 """
 import json
 import os
@@ -17,6 +18,8 @@ import subprocess
 import sys
 import tempfile
 import zlib
+
+import splash_labels
 
 MAX_DIM = 1600
 
@@ -74,6 +77,11 @@ GLOBAL_VARS = {
 # Analog Speed option can't do this: it weakens the gas pedal too.
 POLEPOS_CONTROLS = {"name": "Pole Position", "wheel_scale": 0.5, "wheel_curve": 1.5, "wheel_min": 0.19}
 
+# Naomi buttons 1 and 2 (RetroPad B and A) are gear up and gear down, D-pad Down the view button. The gate
+# is inverted: the "shift_up" key is the lever pushed up, which shifts DOWN.
+INITD_CONTROLS = {"name": "Initial D", "gas": ["R2"], "brake": ["L2"], "shift_up": ["A"], "shift_down": ["B"],
+                  "view": ["DOWN"], "wheel_dpad": False, "pedal_stick": False}
+
 KEISHO_DIFF = ["easy", "normal", "hard", "hardest"]
 DIFF_LABEL = {"veryeasy": "Very Easy", "easy": "Easy", "normal": "Normal", "hard": "Hard", "hardest": "Hardest"}
 
@@ -92,7 +100,7 @@ def difficulty(values, default="normal"):
 # wheel isn't a D-pad. VIEW = B (RetroPad X), LIVE = A, shift down = L, shift up = R. The gate is
 # inverted: the "shift_up" key is the lever pushed up, which shifts DOWN.
 PS1_CONTROLS = {"name": "PS1 neGcon", "gas": [], "brake": [], "shift_up": ["L"], "shift_down": ["R"],
-                "view": ["X"], "live": ["A"], "wheel_dpad": False}
+                "view": ["X"], "live": ["A"], "wheel_dpad": False, "wheel_modes": True}
 
 SYSTEMS = {
     "Ridge Racer": {
@@ -173,7 +181,7 @@ SYSTEMS_REST = {
     "Cruisin' USA": {"order": 5, "name": "Cruis'n", "subtitle": "Midway V-Unit", "launcher": "app",
                      "launch": {"activity": "com.kaddington.midvrecomp.MidvActivity",
                                 "extras": {"free_play": "${free_play}", "difficulty": "${difficulty}",
-                                           "attract_sound": "1"}}},
+                                           "attract_sound": "1", "volume": "${volume}"}}},
     "Atari": {"order": 6, "subtitle": "FBNeo / MAME 2003-Plus", "launcher": "retroarch", "cabinet": "",
               "vars": {"romdir": "${ra_roms}/arcade", "core": "fbneo"}},
     "Naomi": {"order": 7, "subtitle": "Flycast", "launcher": "retroarch",
@@ -216,13 +224,15 @@ CUTOUT = {("Settings", "logo"): ([(0.5, 0.5)], 95),
           ("Settings", "wheel test"): ([(0.5, 0.2), (0.27, 0.68), (0.73, 0.68)], 0)}
 
 # The V-Unit games' operator settings: difficulty as in their service menus (0-9, Off Road Challenge
-# 0-10), each with its own factory value.
+# 0-10), each with its own factory value; the game's own volume in percent of its scale.
 def vunit_options(normal, top=9):
     names = {0: "0 (easiest)", normal: f"{normal} (normal)", top: f"{top} (hardest)"}
     return [{"id": "free_play", "label": "Free play", "default": "1",
              "values": [{"label": "On", "value": "1"}, {"label": "Off", "value": "0"}]},
             {"id": "difficulty", "label": "Difficulty", "default": str(normal),
-             "values": [{"label": names.get(n, str(n)), "value": str(n)} for n in range(top + 1)]}]
+             "values": [{"label": names.get(n, str(n)), "value": str(n)} for n in range(top + 1)]},
+            {"id": "volume", "label": "Volume", "default": "90",
+             "values": [{"label": f"{v}%", "value": str(v)} for v in range(100, 30, -10)]}]
 
 
 # Both Daytona USA 2 apps share their activity class and options.
@@ -274,6 +284,21 @@ GAMES = {
                  "values": [{"label": "Very easy", "value": "0"}, {"label": "Easy", "value": "1"},
                             {"label": "Normal", "value": "2"}, {"label": "Hard", "value": "3"},
                             {"label": "Very hard", "value": "4"}]},
+                {"id": "free_play", "label": "Free play", "default": "1",
+                 "values": [{"label": "On", "value": "1"}, {"label": "Off", "value": "0"}]},
+            ]},
+        # Dirt Devils as a native recompiled port (dirtdevils-decomp). Its test menu has difficulties 0 to 15.
+        "Dirt Devils": {
+            "title": "Dirt Devils", "subtitle": "Sega · 1998 · native port", "order": 5,
+            "launcher": "app", "vars": {"package": "local.dirtdvls.recomp"},
+            "launch": {"activity": ".DirtActivity",
+                       "extras": {"difficulty": "${difficulty}", "free_play": "${free_play}"},
+                       "flags": ["clear_task"]},
+            "options": [
+                {"id": "difficulty", "label": "Difficulty", "default": "8",
+                 "values": [{"label": "Very easy", "value": "0"}, {"label": "Easy", "value": "4"},
+                            {"label": "Normal", "value": "8"}, {"label": "Hard", "value": "12"},
+                            {"label": "Very hard", "value": "15"}]},
                 {"id": "free_play", "label": "Free play", "default": "1",
                  "values": [{"label": "On", "value": "1"}, {"label": "Off", "value": "0"}]},
             ]},
@@ -456,8 +481,39 @@ GAMES = {
                      "launch": {"controls": {"name": "RoadBlasters", "gas": [], "brake": [], "view": ["A"],
                                              "shift_up": ["Y"], "shift_down": ["Y"],
                                              "wheel_dpad": False, "pedal_stick": True}}},
-        "harddriv": {"title": "Hard Drivin'", "subtitle": "Atari · 1989", "order": 4, "vars": {"core": "mame2003_plus"}},
-        "racedriv": {"title": "Race Drivin'", "subtitle": "Atari · 1990", "order": 5, "vars": {"core": "mame2003_plus"}},
+        # Hard Drivin' and Race Drivin' run as a native port (one app for both, harddrivin-decomp).
+        "harddriv": {"title": "Hard Drivin'", "subtitle": "Atari · 1989 · native port", "order": 4,
+                     "logo": "harddriv.png", "launcher": "app",
+                     "vars": {"package": "io.github.harddrivin"},
+                     "launch": {"activity": ".HardDrivinActivity",
+                                "extras": {"set": "harddriv", "free_play": "${free_play}",
+                                           "difficulty": "${difficulty}", "original": "${original}"},
+                                "flags": ["clear_task"]},
+                     "options": [
+                         {"id": "free_play", "label": "Free play", "default": "1",
+                          "values": [{"label": "On", "value": "1"}, {"label": "Off", "value": "0"}]},
+                         {"id": "difficulty", "label": "Difficulty", "default": "medium",
+                          "values": [{"label": "Easy", "value": "easy"}, {"label": "Medium", "value": "medium"},
+                                     {"label": "Hard", "value": "hard"}, {"label": "Very hard", "value": "very_hard"}]},
+                         {"id": "original", "label": "Frame rate", "default": "0",
+                          "values": [{"label": "Smooth", "value": "0"}, {"label": "Original", "value": "1"}]},
+                     ]},
+        "racedriv": {"title": "Race Drivin'", "subtitle": "Atari · 1990 · native port", "order": 5,
+                     "logo": "racedriv.png", "launcher": "app",
+                     "vars": {"package": "io.github.harddrivin"},
+                     "launch": {"activity": ".HardDrivinActivity",
+                                "extras": {"set": "racedriv", "free_play": "${free_play}",
+                                           "difficulty": "${difficulty}", "original": "${original}"},
+                                "flags": ["clear_task"]},
+                     "options": [
+                         {"id": "free_play", "label": "Free play", "default": "1",
+                          "values": [{"label": "On", "value": "1"}, {"label": "Off", "value": "0"}]},
+                         {"id": "difficulty", "label": "Difficulty", "default": "medium",
+                          "values": [{"label": "Easy", "value": "easy"}, {"label": "Medium", "value": "medium"},
+                                     {"label": "Hard", "value": "hard"}, {"label": "Very hard", "value": "very_hard"}]},
+                         {"id": "original", "label": "Frame rate", "default": "0",
+                          "values": [{"label": "Smooth", "value": "0"}, {"label": "Original", "value": "1"}]},
+                     ]},
     },
     "Dreamcast": {
         # Flycast Lite draws none of its on-screen text, so it stays on the stock core.
@@ -485,6 +541,25 @@ GAMES = {
                      "vars": {"core": "flycast_lite"},
                      "launch": {"controls": {"name": "Crazy Taxi", "gas": ["R2"], "brake": ["L2"], "shift_up": ["UP"], "shift_down": ["DOWN"],
                                              "view": [], "wheel_dpad": False}}},
+        # The stock core: Flycast Lite leaves out the map and other flat pictures, as in the Dreamcast version.
+        # Naomi buttons 1-3 (RetroPad B, A, Y) are the horn, low/high gear and reverse; D-pad Down is the view.
+        # The core forces free play, so LIVE needn't be the coin.
+        "18 Wheeler - American Pro Trucker (USA)": {
+            "title": "18 Wheeler - American Pro Trucker", "subtitle": "Sega · 2000",
+            "vars": {"set": "18wheelr"},
+            "launch": {"controls": {"name": "18 Wheeler", "gas": ["R2"], "brake": ["L2"], "shift_up": ["A"], "shift_down": ["Y"],
+                                    "view": ["DOWN"], "live": ["B"], "wheel_dpad": False, "pedal_stick": False}}},
+        # Naomi 2, which Flycast Lite doesn't have. The discs are <romdir>/initdexp/gds-0025a.chd and
+        # initdv2j/gds-0027.chd (initdv2e, the export version 2, is a clone of initdv2j).
+        "Initial D Arcade Stage": {
+            "title": "Initial D Arcade Stage", "subtitle": "Sega · 2002",
+            "vars": {"set": "initdexp"}, "launch": {"controls": INITD_CONTROLS}},
+        "Initial D Arcade Stage v2": {
+            "title": "Initial D Arcade Stage Ver. 2", "subtitle": "Sega · 2002",
+            "vars": {"set": "initdv2e"}, "launch": {"controls": INITD_CONTROLS}},
+        # Hidden: it needs several linked Naomi boards. Flycast Lite stops at "Looking for master" (f355 and
+        # f355twin), and the stock core's Android build doesn't start either set.
+        "f355": {"title": "F355 Challenge", "subtitle": "Sega · 1999", "hidden": True},
     },
 }
 
@@ -629,6 +704,7 @@ def main():
             write_json(os.path.join(odir, stem + ".json"), game, force)
             n += 1
         print(f"{sysname}: {n} games" + (" (starts directly)" if meta.get("direct") else ""))
+    splash_labels.label(out)
 
 
 if __name__ == "__main__":
