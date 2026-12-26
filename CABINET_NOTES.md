@@ -586,7 +586,7 @@ Measured on the cabinet in each game's attract demo, with vsync on at 63.65 Hz, 
 | OutRunners | System 32 | 40–41, 97% | 35–38 | FBNeo |
 | OutRunners (native recompiled port, `io.github.cheviman.outrunners`) | — | **full speed** | — | Grid Start launches the port (2026-12-21) |
 | Rad Rally | System 32 | 37–56, 97% | 31–53 (`roms/mame2003/radr.zip`) | FBNeo until 2026-12-22 |
-| Rad Rally (native port, `io.github.radrally`, radrally-recomp) | — | **60, full speed** | — | Grid Start launches the port (2026-12-22) |
+| Rad Rally (native port, `io.github.radrally`, radrally-recomp) | — | **60, full speed** | — | Grid Start launches the port (2026-12-22). Its 2x resolution option also holds 60 in attract mode; 3x runs at about 42 (2026-12-26) |
 | Hard Drivin', Race Drivin' (native port, `io.github.harddrivin`, harddrivin-decomp) | — | **60, full speed** (demo driving) | — | Grid Start launches the port (2026-12-25), with free play and difficulty as options. The board's thread is kept off core 0, which takes the display, GPU and USB interrupts |
 | Rad Mobile | System 32 | 36–47, 97% | ~30 (`roms/mame2003/radm.zip`) | FBNeo |
 

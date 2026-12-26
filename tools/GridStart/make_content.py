@@ -420,7 +420,7 @@ GAMES = {
                  "vars": {"package": "io.github.radrally"},
                  "launch": {"activity": ".RadRallyActivity",
                             "extras": {"set": "${region}", "free_play": "${free_play}",
-                                       "difficulty": "${difficulty}"},
+                                       "difficulty": "${difficulty}", "resolution": "${resolution}"},
                             "flags": ["clear_task"]},
                  "options": [
                      {"id": "region", "label": "Region", "default": "radr",
@@ -431,6 +431,9 @@ GAMES = {
                      {"id": "difficulty", "label": "Difficulty", "default": "8",
                       "values": [{"label": {1: "1 (easiest)", 8: "8 (normal)", 16: "16 (hardest)"}.get(n, str(n)),
                                   "value": str(n)} for n in range(1, 17)]},
+                     # 2x shows more of the detail in distant objects; 3x is too slow on the cabinet
+                     {"id": "resolution", "label": "Resolution", "default": "1",
+                      "values": [{"label": "1x (original)", "value": "1"}, {"label": "2x (sharper)", "value": "2"}]},
                  ]},
         # OutRunners runs as a native recompiled port (its own app), at full speed;
         # FBNeo only reached 40-41 fps.
