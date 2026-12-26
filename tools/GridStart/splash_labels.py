@@ -42,8 +42,6 @@ SYSTEMS = {
                          "view": "Y button", "lever_up": "L (shift down)", "lever_down": "R (shift up)",
                          "quit": "Hold START + LIVE to leave a stream"}),
     "Atari": (None, COIN),
-    "Namco": (None, {**RETROARCH, "start": "Start, then gas", "live": "", "view": "Change gear", "shifter": "Change gear",
-                     "lever_up": "", "lever_down": ""}),
     "Taito": (None, {**RETROARCH, "live": ""}),
     "Naomi": (None, RETROARCH),
     # What the console's buttons do differs by game, so these name the button.
@@ -54,6 +52,8 @@ SYSTEMS = {
 }
 
 POLEPOS = {**RETROARCH, "view": "Change gear", "lever_up": "Change gear", "lever_down": ""}
+FINALLAP = {**RETROARCH, "start": "Start, then gas", "live": "", "view": "Change gear", "shifter": "Change gear",
+            "lever_up": "", "lever_down": ""}
 INITD = {"view": "Change view"}
 DRIVIN = {"start": "Ignition key (hold)", "view": "Abort"}
 WIPEOUT = {"lever_up": "L button", "lever_down": "R button"}
@@ -72,6 +72,10 @@ GAMES = {
     ("Taito", "Chase HQ"): {"view": "Turbo", "shifter": "Change gear", "lever_up": "", "lever_down": ""},
     ("Atari", "polepos"): POLEPOS,
     ("Atari", "polrpos2"): POLEPOS,
+    ("Namco", "Final Lap"): FINALLAP,
+    ("Namco", "Final Lap 2"): FINALLAP,
+    ("Namco", "Final Lap 3"): FINALLAP,
+    ("Namco", "Final Lap R"): FINALLAP,
     ("Atari", "roadblst"): {**RETROARCH, "brake": "", "view": "Fire", "shifter": "Special weapon"},
     ("Atari", "harddriv"): DRIVIN,
     ("Atari", "racedriv"): DRIVIN,
@@ -112,6 +116,12 @@ def add_system(name, data):
 
 def add_game(system, stem, data):
     return add(data, None, GAMES.get((system, stem)))
+
+
+def add_copy(system, stem, data):
+    """For a game also listed in another system: its own system's settings and labels, then its own."""
+    show, labels = SYSTEMS.get(system, (None, {}))
+    return add(data, show, {**labels, **GAMES.get((system, stem), {})})
 
 
 def update(path, change):

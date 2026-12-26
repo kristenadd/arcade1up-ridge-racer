@@ -197,9 +197,10 @@ SYSTEMS_REST = {
     "Atari": {"order": 6, "subtitle": "FBNeo / MAME 2003-Plus", "launcher": "retroarch", "cabinet": "",
               "vars": {"romdir": "${ra_roms}/arcade", "core": "fbneo"}},
     # Listed after Atari: the same order, then by name.
-    "Namco": {"order": 6, "subtitle": "MAME 2003-Plus", "launcher": "retroarch", "cabinet": "",
-              "vars": {"romdir": "${ra_roms}/arcade", "core": "mame2003_plus_wheel"},
-              "launch": {"controls": FINALLAP_CONTROLS}},
+    # It also lists copies of other systems' games (COPIES), so the Final Laps' controls are on the games:
+    # on the system they'd be merged into the copies too.
+    "Namco": {"order": 6, "subtitle": "FBNeo / MAME 2003-Plus", "launcher": "retroarch", "cabinet": "",
+              "vars": {"romdir": "${ra_roms}/arcade", "core": "mame2003_plus_wheel"}},
     "Taito": {"order": 6, "subtitle": "MAME 2003-Plus", "launcher": "retroarch", "cabinet": "",
               "vars": {"romdir": "${ra_roms}/arcade", "core": "mame2003_plus_wheel"}},
     "Naomi": {"order": 7, "subtitle": "Flycast", "launcher": "retroarch",
@@ -573,14 +574,18 @@ GAMES = {
                           "values": [{"label": "Smooth", "value": "0"}, {"label": "Original", "value": "1"}]},
                      ]},
     },
+    # In order of release: "order" is the year, and games of the same year go by title.
     "Namco": {
-        "Final Lap": {"title": "Final Lap", "subtitle": "Namco · 1987", "order": 1, "vars": {"set": "finallap"}},
-        "Final Lap 2": {"title": "Final Lap 2", "subtitle": "Namco · 1990", "order": 2, "vars": {"set": "finalap2"}},
+        "Final Lap": {"title": "Final Lap", "subtitle": "Namco · 1987", "order": 1987, "vars": {"set": "finallap"},
+                      "launch": {"controls": FINALLAP_CONTROLS}},
+        "Final Lap 2": {"title": "Final Lap 2", "subtitle": "Namco · 1990", "order": 1990, "vars": {"set": "finalap2"},
+                        "launch": {"controls": FINALLAP_CONTROLS}},
         # The World Rev C set, renamed to what MAME 2003-Plus calls it (CABINET_NOTES.md section 17).
-        "Final Lap 3": {"title": "Final Lap 3", "subtitle": "Namco · 1992", "order": 3, "vars": {"set": "finalp3a"}},
+        "Final Lap 3": {"title": "Final Lap 3", "subtitle": "Namco · 1992", "order": 1992, "vars": {"set": "finalp3a"},
+                        "launch": {"controls": FINALLAP_CONTROLS}},
         # Hidden: neither FBNeo nor MAME 2003-Plus has its board (Namco System FL).
-        "Final Lap R": {"title": "Final Lap R", "subtitle": "Namco · 1993", "order": 4, "hidden": True,
-                        "vars": {"set": "finalapr"}},
+        "Final Lap R": {"title": "Final Lap R", "subtitle": "Namco · 1993", "order": 1993, "hidden": True,
+                        "vars": {"set": "finalapr"}, "launch": {"controls": FINALLAP_CONTROLS}},
     },
     "Taito": {
         # MAME's buttons 1-4 (RetroPad B, A, Y, X) are gas, brake, turbo and the low/high gear toggle.
@@ -646,6 +651,15 @@ GAMES = {
         # f355twin), and the stock core's Android build doesn't start either set.
         "f355": {"title": "F355 Challenge", "subtitle": "Sega · 1999", "hidden": True},
     },
+}
+
+# Games listed in a second system as well: system -> [(their own system, game, order there)].
+COPIES = {
+    "Namco": [("Atari", "polepos", 1982), ("Atari", "polrpos2", 1983),
+              ("Ridge Racer", "Ridge Racer", 1993), ("Ridge Racer", "Ridge Racer 2", 1994),
+              ("Ridge Racer", "Ace Driver", 1994), ("Ridge Racer", "Rave Racer", 1995),
+              ("Ridge Racer", "Ace Driver Victory Lap", 1996)],
+    "Atari": [("Cruisin' USA", "California Speed", 6)],
 }
 
 REGIONS = ("(USA)", "(Japan)", "(Europe)")
@@ -741,6 +755,38 @@ def move_item(src, out, folder, stem, system, item, force):
     write_json(os.path.join(odir, item + ".json"), dict(GAMES[system][item], logo=logo), force)
 
 
+def merged(a, b):
+    """b laid over a, objects merging at every level, as Grid Start merges a game's launch over its system's."""
+    return {**a, **{k: merged(a[k], v) if isinstance(v, dict) and isinstance(a.get(k), dict) else v
+                    for k, v in b.items()}}
+
+
+def copy_games(out, force):
+    """Lists the COPIES in their second systems: images, and a sidecar with its own system's settings."""
+    for system, games in COPIES.items():
+        odir = os.path.join(out, "systems", system)
+        if not os.path.isdir(odir):
+            continue
+        for home, stem, order in games:
+            hdir = os.path.join(out, "systems", home)
+            images = [f for f in (os.listdir(hdir) if os.path.isdir(hdir) else [])
+                      if os.path.splitext(f)[0] in (stem, stem + ".background") and not f.endswith(".json")]
+            logo = next((f for f in images if os.path.splitext(f)[0] == stem), None)
+            if not logo:
+                continue
+            for f in images:
+                shutil.copy2(os.path.join(hdir, f), os.path.join(odir, f))
+            meta, game = SYSTEMS[home], dict(GAMES[home][stem], order=order, logo=logo)
+            game.setdefault("launcher", meta["launcher"])
+            for key in ("vars", "launch"):
+                both = merged(meta.get(key, {}), game.get(key, {}))
+                if both:
+                    game[key] = both
+            splash_labels.add_copy(home, stem, game)
+            write_json(os.path.join(odir, stem + ".json"), game, force)
+        print(f"{system}: {len(games)} games from other systems")
+
+
 def main():
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
     force = "--force" in sys.argv
@@ -794,6 +840,7 @@ def main():
             write_json(os.path.join(odir, stem + ".json"), game, force)
             n += 1
         print(f"{sysname}: {n} games" + (" (starts directly)" if meta.get("direct") else ""))
+    copy_games(out, force)
     splash_labels.label(out)
 
 

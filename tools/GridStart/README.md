@@ -75,6 +75,11 @@ GridStart/
 Every image in a system's folder other than logo, background, cabinet and
 `<game>.background` is a game. A sidecar is optional, and so is everything in it.
 
+A game can be in two systems. `COPIES` in `make_content.py` lists them: Namco also has Atari's Pole
+Positions and the Ridge Racer system's games, and Atari has California Speed from Cruis'n. Each copy has its own images and sidecar, which carry its
+own system's launcher, vars, controls and splash labels, and the cabinet remembers its options separately.
+Namco is sorted by year of release (`order` is the year).
+
 `make_content.py <art folder> <out folder>` builds this folder from a folder of
 images laid out the same way (one subfolder per system): it copies the images, shrinks
 any over 1600 px, and writes the JSON files. It keeps existing JSON files
@@ -304,7 +309,7 @@ Start comes back to the front, it resets the bridge to the default.
 | Dreamcast `Hydro Thunder.json` | LIVE `B` | boost is the Dreamcast's A, which lever down already sends |
 | PlayStation (`system.json`) | gas and brake `[]`, lever down (shift up) `R`, lever up (shift down) `L`, VIEW `X`, LIVE `A`, no wheel D-pad, `wheel_modes` (LIVE + VIEW changes the steering response) | the neGcon reads twist and I/II from the sticks; neGcon A and B are RetroPad A and X |
 | Atari `roadblst.json` | gas and brake `[]` (gas is the right stick), VIEW `A`, shifter `Y`, no wheel D-pad | `mame2003_plus_dial` reads the gas from the right stick; the gun is A and the special weapon Y, so the default gas (A + R2) fired the gun |
-| Namco (`system.json`) | gas and brake `[]` (both are the right stick), shifter and VIEW `B`, no wheel D-pad | `mame2003_plus_wheel` reads both pedals from the right stick; the gear is one low/high toggle on B |
+| Namco's Final Laps (on each game, since the system also lists games with other controls) | gas and brake `[]` (both are the right stick), shifter and VIEW `B`, no wheel D-pad | `mame2003_plus_wheel` reads both pedals from the right stick; the gear is one low/high toggle on B |
 | Taito `Chase HQ.json` | gas `B`, brake `A`, shifter `X`, VIEW `Y` (turbo), no wheel D-pad or pedal stick | MAME's buttons 1 to 4; the pedals are on/off, as in the game's driver |
 | Outrun `smgp.json` | gas `R2`, brake `L2`, lever down (shift up) `R`, lever up (shift down) `L`, no wheel D-pad or pedal stick | FBNeo's Super Monaco GP (`smgpd`, which needs its own `config/FinalBurn Neo/smgpd.opt` for full speed); the pedals are on/off |
 | Naomi `crzytaxi.json` | shift up `UP`, shift down `DOWN`, no wheel D-pad | Flycast reads Drive/Reverse from D-pad Up/Down |
