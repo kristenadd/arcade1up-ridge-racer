@@ -492,6 +492,24 @@ GAMES = {
                      "vars": {"package": "com.kaddington.midvrecomp.exotica"}, "options": vunit_options(5)},
         "offroadc": {"title": "Off Road Challenge", "subtitle": "Midway · 1997", "order": 4,
                      "vars": {"package": "com.kaddington.midvrecomp.offroad"}, "options": vunit_options(5, 10)},
+        # The native California Speed (midv-recomp, pc/calspeed). The difficulties are named as in the game's own settings.
+        # 30 is what the arcade board managed in races.
+        "California Speed": {
+            "title": "California Speed", "subtitle": "Atari · 1998 · native port", "order": 5,
+            "vars": {"package": "com.kaddington.midvrecomp.calspeed"},
+            "launch": {"extras": {"fps": "${fps}", "resolution": "${resolution}"}},
+            "options": [
+                {"id": "free_play", "label": "Free play", "default": "1",
+                 "values": [{"label": "On", "value": "1"}, {"label": "Off", "value": "0"}]},
+                {"id": "difficulty", "label": "Difficulty", "default": "3",
+                 "values": [{"label": f"{n} ({name})", "value": str(n)} for n, name in enumerate(
+                     ["easiest", "easier", "medium", "medium hard", "harder", "hardest"], 1)]},
+                {"id": "fps", "label": "Frame rate", "default": "60",
+                 "values": [{"label": "60 fps", "value": "60"}, {"label": "30 fps (arcade)", "value": "30"}]},
+                {"id": "resolution", "label": "Resolution", "default": "native",
+                 "values": [{"label": "1x (arcade)", "value": "1"}, {"label": "2x", "value": "2"},
+                            {"label": "Native", "value": "native"}]},
+            ]},
     },
     "Atari": {
         "polepos": {"title": "Pole Position", "subtitle": "Namco / Atari · 1982", "order": 1,
