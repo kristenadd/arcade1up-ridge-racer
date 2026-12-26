@@ -526,7 +526,9 @@ cab push $L/PS1/. $S/psx/
 
 Keisho is built in its own repository. Its install steps, and where its ROMs go,
 are in `Keisho/android/arcade1up/Arcade1Up.md`. Grid Start starts it with
-`--es game <set> --es difficulty <choice>`.
+`--es game <set> --es difficulty <choice>`. The Model 1 games also have a
+Resolution option, 1x or 2x, sent as `--es arguments "--render-scale <1|2>"`.
+The Model 2 games don't: at 2x they run at about 30 fps on the cabinet.
 
 ### 7. Build Grid Start and its content
 

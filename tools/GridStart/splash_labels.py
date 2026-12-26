@@ -37,6 +37,10 @@ SYSTEMS = {
     "Outrun": (None, COIN),
     "OutRun2006 Coast 2 Coast": (None, {"view": "Change view", "live": "Y button", "lever_up": "Shift up",
                                         "lever_down": "Shift down", "logo_outline": True}),
+    # What a button does is up to the PC game, so these name the gamepad's.
+    "Moonlight": (None, {"steering": "Left stick", "gas": "ZR", "brake": "ZL", "start": "Start", "live": "Select",
+                         "view": "Y button", "lever_up": "L (shift down)", "lever_down": "R (shift up)",
+                         "quit": "Hold START + LIVE to leave a stream"}),
     "Atari": (None, COIN),
     "Namco": (None, {**RETROARCH, "start": "Start, then gas", "live": "", "view": "Change gear", "shifter": "Change gear",
                      "lever_up": "", "lever_down": ""}),

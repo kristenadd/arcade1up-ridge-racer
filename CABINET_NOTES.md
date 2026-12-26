@@ -733,3 +733,12 @@ Tested on the cabinet with injected input and screenshots, not yet with the real
   - **OutRunners and Rad Rally:** from their ports' desktop builds, which play a control script and write chosen frames.
   - **Crazy Taxi (Naomi), Hydro Thunder and Star Wars Racer:** on the cabinet, with buttons and gas injected through RetroArch's Network RetroPad.
 - To replace one, copy a new `<game>.background.jpg` over it.
+
+## 19. Moonlight (2026-12-26)
+
+- `tools/Moonlight` builds Moonlight for Android 12.2 with the cabinet's controls inside it, as `com.kaddington.moonlight.unofficial`. Its README has the mapping, the menus and the first-time pairing. Grid Start has it as a system of its own, just before Settings.
+- **Why a modified build:** an app can't create a virtual gamepad here (§4), so nothing outside Moonlight can hand it the analog wheel and pedals. Stock Moonlight would see only the key events, `umidokey2`'s included.
+- **`targetSdk` 25**, down from 36, for the raw devices.
+- **`umidokey2` has to be dropped in two places.** `StreamView` takes keys before the window does (`onKeyPreIme`), so a filter on the window alone misses them during a stream.
+- **Leaving a stream** happens when START + LIVE are let go, not while they're held: START is also an Enter key press from `robot`, which would choose something in the next screen.
+- **Tested on the cabinet:** the menus, a settings dialog, and the Grid Start tile, splash and return. Left, Up, Enter, Esc and Down from a virtual keyboard named `umidokey2` did nothing in a menu or a dialog, where the same kind of keys from another name worked. **Not yet tried:** a stream (it needs pairing with a PC first), and the real wheel and pedals.

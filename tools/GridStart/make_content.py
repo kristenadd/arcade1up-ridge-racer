@@ -100,6 +100,13 @@ def difficulty(values, default="normal"):
     }
 
 
+# Keisho's Model 1 games hold full speed on the cabinet at twice the original resolution (496x384).
+# Its Model 2 games don't (about 30 fps), so they don't offer it. Goes with MODEL1_LAUNCH.
+MODEL1_SCALE = {"id": "scale", "label": "Resolution", "default": "1",
+                "values": [{"label": "1x", "value": "1"}, {"label": "2x", "value": "2"}]}
+MODEL1_LAUNCH = {"extras": {"arguments": "--render-scale ${scale}"}}
+
+
 # Every PS1 game uses a neGcon (set by the PCSX-ReARMed remap's device type): twist and
 # I/II come from the analog sticks, so the bridge sends no digital gas or brake, the
 # wheel isn't a D-pad. VIEW = B (RetroPad X), LIVE = A, shift down = L, shift up = R. The gate is
@@ -213,6 +220,12 @@ SYSTEMS_REST = {
     "Playstation": {"order": 9, "name": "PlayStation", "subtitle": "PCSX ReARMed", "launcher": "retroarch",
                     "vars": {"romdir": "${ra_roms}/psx", "core": "pcsx_rearmed", "ext": "chd"},
                     "launch": {"controls": PS1_CONTROLS}},
+    # PC games streamed from a computer running Sunshine (tools/Moonlight). It reads the controls itself and
+    # sends the PC one gamepad. No "return" block: holding START + LIVE leaves the stream for Moonlight's own
+    # list, and the brake goes back from there. Same order as Settings, so by name it's just before it.
+    "Moonlight": {"order": 10, "subtitle": "PC game streaming", "launcher": "app", "direct": True, "cabinet": "",
+                  "vars": {"package": "com.kaddington.moonlight.unofficial"},
+                  "launch": {"activity": "com.limelight.PcView", "flags": ["clear_task"]}},
     # Everything that isn't a game: RetroArch's menu, the stock launcher, the wheel test.
     "Settings": {"order": 10, "subtitle": "Cabinet tools", "launcher": "app", "item": "app"},
 }
@@ -226,7 +239,9 @@ MOVED = {("Retroarch", "logo"): ("Settings", "RetroArch"),
 NOT_SYSTEMS = {"Retroarch"}
 
 # Art that comes with this repo rather than from the art folder: (system, file).
-OWN_ART = [("Settings", os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "NegconTest", "negcon test.png"))]
+TOOLS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
+OWN_ART = [("Settings", os.path.join(TOOLS, "NegconTest", "negcon test.png")),
+           ("Moonlight", os.path.join(TOOLS, "Moonlight", "logo.png"))]
 
 # Logos drawn on white or a painted-on checkerboard rather than a transparent background. The
 # background is cleared from the image's edges and from these points (fractions of its size),
@@ -266,9 +281,11 @@ def daytona2(edition, order, package):
 GAMES = {
     "Ridge Racer": RIDGE_GAMES,
     "Sega Model 1": {
-        "vr": {"title": "Virtua Racing", "subtitle": "Sega · 1992", "order": 1, "options": [difficulty(KEISHO_DIFF)]},
+        "vr": {"title": "Virtua Racing", "subtitle": "Sega · 1992", "order": 1,
+               "options": [difficulty(KEISHO_DIFF), MODEL1_SCALE], "launch": MODEL1_LAUNCH},
         "vf": {"title": "Virtua Formula", "subtitle": "Sega · 1993", "order": 2,
-               "vars": {"set": "vformula"}, "options": [difficulty(KEISHO_DIFF)]},
+               "vars": {"set": "vformula"}, "options": [difficulty(KEISHO_DIFF), MODEL1_SCALE],
+               "launch": MODEL1_LAUNCH},
     },
     "Sega Model 2": {
         "daytona": {"title": "Daytona USA", "subtitle": "Sega · 1994", "order": 1, "options": [difficulty(KEISHO_DIFF)]},
@@ -709,9 +726,10 @@ def main():
     os.makedirs(os.path.join(out, "systems"), exist_ok=True)
     write_json(os.path.join(out, "launcher.json"),
                {"title": "GRID START", "vars": GLOBAL_VARS, "launchers": LAUNCHERS}, force)
-    for sysname in sorted(os.listdir(src)):
+    # Moonlight's art is all in this repo, so it needs no art folder.
+    for sysname in sorted({*os.listdir(src), "Moonlight"}):
         sdir = os.path.join(src, sysname)
-        if not os.path.isdir(sdir) or sysname.startswith("."):
+        if not (os.path.isdir(sdir) or sysname == "Moonlight") or sysname.startswith("."):
             continue
         for (folder, stem), (system, item) in MOVED.items():
             if folder == sysname:
@@ -724,7 +742,7 @@ def main():
         write_json(os.path.join(odir, "system.json"), meta, force)
         known = GAMES.get(sysname, {})
         n = 0
-        files = {fn: os.path.join(sdir, fn) for fn in os.listdir(sdir)}
+        files = {fn: os.path.join(sdir, fn) for fn in os.listdir(sdir)} if os.path.isdir(sdir) else {}
         for system, path in OWN_ART:
             if system == sysname:
                 files.setdefault(os.path.basename(path), path)

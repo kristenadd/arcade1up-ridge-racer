@@ -1,0 +1,147 @@
+diff --git a/app/build.gradle b/app/build.gradle
+index c9cc3e4..11f1b7d 100644
+--- a/app/build.gradle
++++ b/app/build.gradle
+@@ -9,7 +9,9 @@ android {
+ 
+     defaultConfig {
+         minSdk 21
+-        targetSdk 36
++        ndk.abiFilters 'armeabi-v7a'
++        // The cabinet only lets apps that target 25 or lower read /dev/umidokey3 and /dev/umidokey.
++        targetSdk 25
+ 
+         versionName "12.2"
+         versionCode = 315
+@@ -49,7 +51,7 @@ android {
+                 }
+             }
+ 
+-            applicationId "com.limelight"
++            applicationId "com.kaddington.moonlight"
+             dimension "root"
+             buildConfigField "boolean", "ROOT_BUILD", "false"
+         }
+@@ -63,7 +65,7 @@ android {
+     }
+ 
+     lint {
+-        disable 'MissingTranslation'
++        disable 'MissingTranslation', 'ExpiredTargetSdkVersion'
+         lintConfig file('lint.xml')
+     }
+ 
+diff --git a/app/src/main/AndroidManifest.xml b/app/src/main/AndroidManifest.xml
+index d916899..347b0fa 100644
+--- a/app/src/main/AndroidManifest.xml
++++ b/app/src/main/AndroidManifest.xml
+@@ -43,6 +43,7 @@
+         android:required="false"/>
+ 
+     <application
++        android:name=".cabinet.CabinetApp"
+         android:allowBackup="true"
+         android:fullBackupContent="@xml/backup_rules"
+         android:dataExtractionRules="@xml/backup_rules_s"
+diff --git a/app/src/main/java/com/limelight/Game.java b/app/src/main/java/com/limelight/Game.java
+index 8d369b3..0f4dd49 100644
+--- a/app/src/main/java/com/limelight/Game.java
++++ b/app/src/main/java/com/limelight/Game.java
+@@ -2,6 +2,7 @@ package com.limelight;
+ 
+ 
+ import com.limelight.binding.PlatformBinding;
++import com.limelight.cabinet.CabinetControls;
+ import com.limelight.binding.audio.AndroidAudioRenderer;
+ import com.limelight.binding.input.ControllerHandler;
+ import com.limelight.binding.input.KeyboardTranslator;
+@@ -435,6 +436,10 @@ public class Game extends Activity implements SurfaceHolder.Callback,
+             // If we're using OSC, always set at least gamepad 1.
+             gamepadMask |= 1;
+         }
++        if (CabinetControls.get().present()) {
++            // The cabinet's controls are always gamepad 1.
++            gamepadMask |= 1;
++        }
+ 
+         // Set to the optimal mode for streaming
+         float displayRefreshRate = prepareDisplayForRendering();
+@@ -1066,6 +1071,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
+             // Stop any further input device notifications before we lose focus (and pointer capture)
+             if (controllerHandler != null) {
+                 controllerHandler.stop();
++                CabinetControls.get().streamEnded();
+             }
+ 
+             // Ungrab input to prevent further input device notifications
+@@ -1326,6 +1332,10 @@ public class Game extends Activity implements SurfaceHolder.Callback,
+ 
+     @Override
+     public boolean handleKeyDown(KeyEvent event) {
++        if (CabinetControls.get().onStreamKey(event)) {
++            return true;
++        }
++
+         // Pass-through virtual navigation keys
+         if ((event.getFlags() & KeyEvent.FLAG_VIRTUAL_HARD_KEY) != 0) {
+             return false;
+@@ -1408,6 +1418,10 @@ public class Game extends Activity implements SurfaceHolder.Callback,
+ 
+     @Override
+     public boolean handleKeyUp(KeyEvent event) {
++        if (CabinetControls.get().onStreamKey(event)) {
++            return true;
++        }
++
+         // Pass-through virtual navigation keys
+         if ((event.getFlags() & KeyEvent.FLAG_VIRTUAL_HARD_KEY) != 0) {
+             return false;
+@@ -1783,6 +1797,10 @@ public class Game extends Activity implements SurfaceHolder.Callback,
+     // Returns true if the event was consumed
+     // NB: View is only present if called from a view callback
+     private boolean handleMotionEvent(View view, MotionEvent event) {
++        if (CabinetControls.isIgnored(event)) {
++            return true;
++        }
++
+         // Pass through mouse/touch/joystick input if we're not grabbing
+         if (!grabbedInput) {
+             return false;
+@@ -2231,6 +2249,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
+             updatePipAutoEnter();
+ 
+             controllerHandler.stop();
++            CabinetControls.get().streamEnded();
+ 
+             // Update GameManager state to indicate we're no longer in game
+             UiHelper.notifyStreamEnded(this);
+@@ -2303,6 +2322,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
+ 
+                 // Stop processing controller input
+                 controllerHandler.stop();
++                CabinetControls.get().streamEnded();
+ 
+                 // Ungrab input
+                 setInputGrabState(false);
+@@ -2413,6 +2433,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
+ 
+                 connected = true;
+                 connecting = false;
++                CabinetControls.get().streamStarted(Game.this, controllerHandler);
+                 updatePipAutoEnter();
+ 
+                 // Hide the mouse cursor now after a short delay.
+diff --git a/app/src/main/java/com/limelight/binding/input/ControllerHandler.java b/app/src/main/java/com/limelight/binding/input/ControllerHandler.java
+index 0fffe5d..dfd52cc 100644
+--- a/app/src/main/java/com/limelight/binding/input/ControllerHandler.java
++++ b/app/src/main/java/com/limelight/binding/input/ControllerHandler.java
+@@ -1076,7 +1076,8 @@ public class ControllerHandler implements InputManager.InputDeviceListener, UsbD
+ 
+     private short getActiveControllerMask() {
+         if (prefConfig.multiController) {
+-            return (short)(currentControllers | initialControllers | (prefConfig.onscreenController ? 1 : 0));
++            return (short)(currentControllers | initialControllers | (prefConfig.onscreenController ? 1 : 0) |
++                    (com.limelight.cabinet.CabinetControls.get().present() ? 1 : 0));
+         }
+         else {
+             // Only Player 1 is active with multi-controller disabled
