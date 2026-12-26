@@ -61,6 +61,7 @@ WIPEOUT = {"lever_up": "L button", "lever_down": "R button"}
 GAMES = {
     ("Sega Model 3", "Sega Rally 2"): {"live": "Handbrake"},
     ("Cruisin' USA", "offroadc"): {"start": "Start / Nitro"},
+    ("Cruisin' USA", "California Speed"): {"live": "Coin / radio"},
     ("Outrun", "outrun"): {"view": "Change view", **LOW_HIGH},
     ("Outrun", "toutrun3"): {"view": "Turbo", **LOW_HIGH},
     ("Outrun", "orunners"): {"view": "DJ (music)", "lever_up": "Shift up", "lever_down": "Shift down"},
