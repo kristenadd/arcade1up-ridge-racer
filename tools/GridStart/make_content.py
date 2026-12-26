@@ -343,7 +343,7 @@ GAMES = {
                      "vars": {"package": "io.github.turbooutrun"},
                      "launch": {"activity": ".TurboOutRunActivity",
                                 "extras": {"set": "${region}", "free_play": "${free_play}",
-                                           "difficulty": "${difficulty}"},
+                                           "difficulty": "${difficulty}", "resolution": "${resolution}"},
                                 "flags": ["clear_task"]},
                      "options": [
                          {"id": "region", "label": "Region", "default": "toutrun",
@@ -356,6 +356,9 @@ GAMES = {
                          difficulty(KEISHO_DIFF),
                          {"id": "free_play", "label": "Free play", "default": "1",
                           "values": [{"label": "On", "value": "1"}, {"label": "Off", "value": "0"}]},
+                         # 2x keeps the detail the board drops from distant cars and scenery, at a full 60 fps
+                         {"id": "resolution", "label": "Resolution", "default": "2",
+                          "values": [{"label": "1x", "value": "1"}, {"label": "2x", "value": "2"}]},
                      ]},
         # Power Drift runs as a native port (its own app, powerdrift-recomp), at a full 60 fps;
         # MAME 2003-Plus reached 57-61.
