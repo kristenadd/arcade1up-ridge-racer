@@ -134,13 +134,19 @@ final class LauncherView extends View {
         if (Math.abs(heroSlide) > 0.001f) { heroSlide *= Math.max(0f, 1f - dt * 12f); animating = true; } else heroSlide = 0;
         if (modeBlend < 1f) { modeBlend = Math.min(1f, modeBlend + dt * 5f); animating = true; }
 
-        // Background: the selected system's, cross-faded when it changes.
-        File bg = sys.background;
+        // Background: the selected game's own, or else the system's, cross-faded when it changes.
+        File bg = games ? background(sys, sel) : sys.background;
+        // Until the new picture is decoded, the old one stays.
+        if (bg != null && bg != lastBg && lastBg != null && images.get(bg, W) == null) bg = lastBg;
+        else if (games && count > 1) {   // ready before they're needed
+            images.get(background(sys, (sel + 1) % count), W);
+            images.get(background(sys, (sel + count - 1) % count), W);
+        }
         if (bg != lastBg) { fadingBg = lastBg; lastBg = bg; bgFade = 0f; }
         if (bgFade < 1f) { bgFade = Math.min(1f, bgFade + dt * 4f); animating = true; }
         if (fadingBg != null && bgFade < 1f) drawBackground(c, fadingBg, 255);
         drawBackground(c, bg, (int) (255 * bgFade));
-        drawShade(c);
+        drawShade(c, games && sys.games.get(sel).background != null);
 
         drawHeader(c, cfg, sys, games, sel, count);
         drawHero(c, sys, games, sel);
@@ -159,8 +165,13 @@ final class LauncherView extends View {
 
     // ------------------------------------------------------------------ pieces
 
+    private static File background(Config.GameSystem sys, int game) {
+        File own = sys.games.get(game).background;
+        return own != null ? own : sys.background;
+    }
+
     private void drawBackground(Canvas c, File f, int alpha) {
-        Bitmap b = images.get(f, 640);
+        Bitmap b = images.get(f, W);
         if (b == null) return;
         // Cover the screen, centred.
         float s = Math.max(W / (float) b.getWidth(), H / (float) b.getHeight());
@@ -171,12 +182,14 @@ final class LauncherView extends View {
         p.setAlpha(255);
     }
 
-    private void drawShade(Canvas c) {
-        // Darken so logos read, more at the bottom for the carousel.
-        p.setShader(new LinearGradient(0, 0, 0, H, new int[]{0xB0070B18, 0xC8070B18, 0xF2070B18},
+    private void drawShade(Canvas c, boolean light) {
+        // Darken so logos read, more at the bottom for the carousel. Less over a game's own background,
+        // which is a shot of the game and there to be seen.
+        p.setShader(new LinearGradient(0, 0, 0, H, light
+                ? new int[]{0x70070B18, 0x60070B18, 0xE8070B18} : new int[]{0xB0070B18, 0xC8070B18, 0xF2070B18},
                 new float[]{0f, 0.55f, 1f}, Shader.TileMode.CLAMP));
         c.drawRect(0, 0, W, H, p);
-        p.setShader(new RadialGradient(W * 0.32f, H * 0.38f, W * 0.7f, 0x00000000, 0x90000000, Shader.TileMode.CLAMP));
+        p.setShader(new RadialGradient(W * 0.32f, H * 0.38f, W * 0.7f, 0x00000000, light ? 0x48000000 : 0x90000000, Shader.TileMode.CLAMP));
         c.drawRect(0, 0, W, H, p);
         p.setShader(null);
         // Speed stripes, top-left.

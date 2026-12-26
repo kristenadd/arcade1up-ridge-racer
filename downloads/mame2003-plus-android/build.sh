@@ -1,6 +1,10 @@
 #!/bin/bash
-# Build MAME 2003-Plus with wheel-position steering and an analog gas pedal for RoadBlasters
-# for the cabinet (Android, armeabi-v7a). Usage: build.sh [empty work directory]
+# Build two MAME 2003-Plus cores for the cabinet (Android, armeabi-v7a):
+#   mame2003_plus_dial   wheel-position steering and an analog gas pedal for RoadBlasters
+#   mame2003_plus_wheel  the same, plus Final Lap 1-3 (steering, analog gas and brake) and
+#                        Chase H.Q. (each press of the gear button changes gear); START also
+#                        inserts the coin on all four, which have no free play setting
+# Usage: build.sh [empty work directory]
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 ndk=${ANDROID_NDK:-$HOME/Library/Android/sdk/ndk/28.2.13676358}
@@ -13,6 +17,11 @@ git init -q
 git fetch -q --depth 1 https://github.com/libretro/mame2003-plus-libretro.git "$rev"
 git checkout -q FETCH_HEAD
 git apply "$here/dial-steering.patch"
-"$ndk/ndk-build" -j"$(sysctl -n hw.ncpu)" NDK_PROJECT_PATH="$PWD" APP_BUILD_SCRIPT="$PWD/jni/Android.mk" \
-  NDK_APPLICATION_MK="$PWD/jni/Application.mk" APP_ABI=armeabi-v7a APP_PLATFORM=android-21
-cp libs/armeabi-v7a/libretro.so "$here/mame2003_plus_dial_libretro_android.so"
+build() {
+  "$ndk/ndk-build" -j"$(sysctl -n hw.ncpu)" NDK_PROJECT_PATH="$PWD" APP_BUILD_SCRIPT="$PWD/jni/Android.mk" \
+    NDK_APPLICATION_MK="$PWD/jni/Application.mk" APP_ABI=armeabi-v7a APP_PLATFORM=android-21
+  cp libs/armeabi-v7a/libretro.so "$here/$1_libretro_android.so"
+}
+build mame2003_plus_dial
+git apply "$here/wheel-games.patch"
+build mame2003_plus_wheel

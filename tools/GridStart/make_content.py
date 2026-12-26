@@ -77,6 +77,11 @@ GLOBAL_VARS = {
 # Analog Speed option can't do this: it weakens the gas pedal too.
 POLEPOS_CONTROLS = {"name": "Pole Position", "wheel_scale": 0.5, "wheel_curve": 1.5, "wheel_min": 0.19}
 
+# The Final Laps, on the modified MAME 2003-Plus core (downloads/mame2003-plus-android): the wheel steers by
+# position and both pedals are analog, on the right stick. The gear is one low/high toggle, on B.
+FINALLAP_CONTROLS = {"name": "Final Lap", "gas": [], "brake": [], "shift_up": ["B"], "shift_down": ["B"],
+                     "view": ["B"], "wheel_dpad": False, "pedal_stick": True}
+
 # Naomi buttons 1 and 2 (RetroPad B and A) are gear up and gear down, D-pad Down the view button. The gate
 # is inverted: the "shift_up" key is the lever pushed up, which shifts DOWN.
 INITD_CONTROLS = {"name": "Initial D", "gas": ["R2"], "brake": ["L2"], "shift_up": ["A"], "shift_down": ["B"],
@@ -184,6 +189,12 @@ SYSTEMS_REST = {
                                            "attract_sound": "1", "volume": "${volume}"}}},
     "Atari": {"order": 6, "subtitle": "FBNeo / MAME 2003-Plus", "launcher": "retroarch", "cabinet": "",
               "vars": {"romdir": "${ra_roms}/arcade", "core": "fbneo"}},
+    # Listed after Atari: the same order, then by name.
+    "Namco": {"order": 6, "subtitle": "MAME 2003-Plus", "launcher": "retroarch", "cabinet": "",
+              "vars": {"romdir": "${ra_roms}/arcade", "core": "mame2003_plus_wheel"},
+              "launch": {"controls": FINALLAP_CONTROLS}},
+    "Taito": {"order": 6, "subtitle": "MAME 2003-Plus", "launcher": "retroarch", "cabinet": "",
+              "vars": {"romdir": "${ra_roms}/arcade", "core": "mame2003_plus_wheel"}},
     "Naomi": {"order": 7, "subtitle": "Flycast", "launcher": "retroarch",
               "vars": {"romdir": "${ra_roms}/naomi", "core": "flycast"}},
     # Controls, as Dreamcast buttons: gas = R trigger, brake = L trigger, shift up = A, shift down = B,
@@ -423,6 +434,12 @@ GAMES = {
                           "values": [{"label": l, "value": v} for l, v in
                                      [("-5 s", "-5"), ("-3 s", "-3"), ("Normal", "0"), ("+3 s", "3"), ("+5 s", "5")]]},
                      ]},
+        # The decrypted set: full speed with FBNeo's Cyclone CPU core, which its own options file
+        # turns on (CABINET_NOTES.md section 17). The pedals are digital. The lever pulled down shifts up.
+        "smgp": {"title": "Super Monaco GP", "subtitle": "Sega · 1989", "order": 7, "vars": {"set": "smgpd"},
+                 "launch": {"controls": {"name": "Super Monaco GP", "gas": ["R2"], "brake": ["L2"],
+                                         "shift_up": ["L"], "shift_down": ["R"], "view": [],
+                                         "wheel_dpad": False, "pedal_stick": False}}},
     },
     "Settings": {
         # RetroArch with no core or ROM opens its menu, using the cabinet's config.
@@ -515,11 +532,37 @@ GAMES = {
                           "values": [{"label": "Smooth", "value": "0"}, {"label": "Original", "value": "1"}]},
                      ]},
     },
+    "Namco": {
+        "Final Lap": {"title": "Final Lap", "subtitle": "Namco · 1987", "order": 1, "vars": {"set": "finallap"}},
+        "Final Lap 2": {"title": "Final Lap 2", "subtitle": "Namco · 1990", "order": 2, "vars": {"set": "finalap2"}},
+        # The World Rev C set, renamed to what MAME 2003-Plus calls it (CABINET_NOTES.md section 17).
+        "Final Lap 3": {"title": "Final Lap 3", "subtitle": "Namco · 1992", "order": 3, "vars": {"set": "finalp3a"}},
+        # Hidden: neither FBNeo nor MAME 2003-Plus has its board (Namco System FL).
+        "Final Lap R": {"title": "Final Lap R", "subtitle": "Namco · 1993", "order": 4, "hidden": True,
+                        "vars": {"set": "finalapr"}},
+    },
+    "Taito": {
+        # MAME's buttons 1-4 (RetroPad B, A, Y, X) are gas, brake, turbo and the low/high gear toggle.
+        "Chase HQ": {"title": "Chase H.Q.", "subtitle": "Taito · 1988", "order": 1, "vars": {"set": "chasehq"},
+                     "launch": {"controls": {"name": "Chase H.Q.", "gas": ["B"], "brake": ["A"],
+                                             "shift_up": ["X"], "shift_down": ["X"], "view": ["Y"],
+                                             "wheel_dpad": False, "pedal_stick": False}}},
+    },
     "Dreamcast": {
         # Flycast Lite draws none of its on-screen text, so it stays on the stock core.
         "18 Wheeler - American Pro Trucker (USA)": {
             "title": "18 Wheeler - American Pro Trucker", "subtitle": "USA",
             "vars": {"set": "18 Wheeler - American Pro Trucker (USA)", "core": "flycast"}},
+        # Shift up is Dreamcast A and shift down is X. VIEW is B (back in the menus, picks a driver assist
+        # in a race). LIVE is D-pad Down, which nothing else sends: the main menu is a vertical list.
+        "f355": {"title": "F355 Challenge", "subtitle": "Passione Rossa · USA",
+                 "vars": {"set": "F355 Challenge - Passione Rossa (USA)"},
+                 "launch": {"controls": {"name": "F355 Challenge", "shift_up": ["Y"], "shift_down": ["B"],
+                                         "live": ["DOWN"], "view": ["A"]}}},
+        # Boost is Dreamcast A: the lever pulled down, and LIVE as well.
+        "Hydro Thunder": {"title": "Hydro Thunder", "subtitle": "USA",
+                          "vars": {"set": "Hydro Thunder (USA) (Rev 1)"},
+                          "launch": {"controls": {"name": "Hydro Thunder", "live": ["B"]}}},
         # Only what differs from the system's controls. Crazy Taxi needs nothing: the lever pushed up is
         # Dreamcast B (Drive) and down is A (Reverse), as in crazytaxi.rmp.
         # starep1.rmp: thrust is Dreamcast A, brake is X, and the red shifter button is the R trigger
@@ -541,21 +584,22 @@ GAMES = {
                      "vars": {"core": "flycast_lite"},
                      "launch": {"controls": {"name": "Crazy Taxi", "gas": ["R2"], "brake": ["L2"], "shift_up": ["UP"], "shift_down": ["DOWN"],
                                              "view": [], "wheel_dpad": False}}},
+        # The rest are hidden (2026-12-26): the owner wants only Crazy Taxi here. Their ROMs stay on the SD card.
         # The stock core: Flycast Lite leaves out the map and other flat pictures, as in the Dreamcast version.
         # Naomi buttons 1-3 (RetroPad B, A, Y) are the horn, low/high gear and reverse; D-pad Down is the view.
         # The core forces free play, so LIVE needn't be the coin.
         "18 Wheeler - American Pro Trucker (USA)": {
-            "title": "18 Wheeler - American Pro Trucker", "subtitle": "Sega · 2000",
+            "title": "18 Wheeler - American Pro Trucker", "subtitle": "Sega · 2000", "hidden": True,
             "vars": {"set": "18wheelr"},
             "launch": {"controls": {"name": "18 Wheeler", "gas": ["R2"], "brake": ["L2"], "shift_up": ["A"], "shift_down": ["Y"],
                                     "view": ["DOWN"], "live": ["B"], "wheel_dpad": False, "pedal_stick": False}}},
         # Naomi 2, which Flycast Lite doesn't have. The discs are <romdir>/initdexp/gds-0025a.chd and
         # initdv2j/gds-0027.chd (initdv2e, the export version 2, is a clone of initdv2j).
         "Initial D Arcade Stage": {
-            "title": "Initial D Arcade Stage", "subtitle": "Sega · 2002",
+            "title": "Initial D Arcade Stage", "subtitle": "Sega · 2002", "hidden": True,
             "vars": {"set": "initdexp"}, "launch": {"controls": INITD_CONTROLS}},
         "Initial D Arcade Stage v2": {
-            "title": "Initial D Arcade Stage Ver. 2", "subtitle": "Sega · 2002",
+            "title": "Initial D Arcade Stage Ver. 2", "subtitle": "Sega · 2002", "hidden": True,
             "vars": {"set": "initdv2e"}, "launch": {"controls": INITD_CONTROLS}},
         # Hidden: it needs several linked Naomi boards. Flycast Lite stops at "Looking for master" (f355 and
         # f355twin), and the stock core's Android build doesn't start either set.
@@ -692,6 +736,8 @@ def main():
                 continue   # this system shows no cabinet
             if (sysname, stem) in MOVED:
                 continue
+            if ext.lower() != ".png" and stem + ".png" in files:
+                continue   # the same picture in another format
             if (sysname, stem) in CUTOUT:
                 source, fn = fn, stem + ".png"
                 cut_out(files[source], os.path.join(odir, fn), *CUTOUT[sysname, stem])
@@ -699,6 +745,8 @@ def main():
                 copy_image(files[fn], os.path.join(odir, fn))
             if stem in ("logo", "background", "cabinet") or meta.get("direct"):
                 continue
+            if stem.endswith(".background"):
+                continue   # a game's own background, not a game
             game = dict(known.get(stem) or console_game(stem))
             game.setdefault("logo", fn)
             write_json(os.path.join(odir, stem + ".json"), game, force)

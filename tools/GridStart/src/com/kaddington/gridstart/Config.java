@@ -47,7 +47,7 @@ final class Config {
 
     static final class Game {
         String id, title, subtitle;
-        File dir, logo;
+        File dir, logo, background;
         int order = 1000;
         boolean hidden;
         String launcher;
@@ -95,6 +95,8 @@ final class Config {
     final List<String> warnings = new ArrayList<>();
 
     static final String[] IMAGE_EXT = {".png", ".jpg", ".jpeg", ".webp"};
+    /** "daytona.background.jpg" is shown behind daytona in the games list, in place of the system's background. */
+    static final String GAME_BACKGROUND = ".background";
     static final String[] RESERVED = {"logo", "background", "cabinet", "system", "launcher"};
 
     static Config load(File root, Map<String, String> builtins) throws IOException {
@@ -160,7 +162,7 @@ final class Config {
             String n = f.getName();
             if (n.startsWith(".")) continue;
             String stem = stem(n), low = n.toLowerCase();
-            if (isReserved(stem)) continue;
+            if (isReserved(stem) || stem.endsWith(GAME_BACKGROUND)) continue;
             if (low.endsWith(".json")) {
                 JSONObject gj = readJson(f, warnings);
                 if (gj == null) continue;
@@ -175,6 +177,7 @@ final class Config {
         }
         for (Game g : byId.values()) {
             if (g.title == null) g.title = g.id;
+            if (g.background == null) g.background = image(d, g.id + GAME_BACKGROUND);
             if (!g.hidden) s.games.add(g);
         }
         Collections.sort(s.games, new Comparator<Game>() {
@@ -194,6 +197,10 @@ final class Config {
         if (j.has("logo")) {
             File f = new File(dir, j.optString("logo"));
             if (f.isFile()) g.logo = f;
+        }
+        if (j.has("background")) {
+            File f = new File(dir, j.optString("background"));
+            if (f.isFile()) g.background = f;
         }
         if (j.optJSONObject("vars") != null) g.vars = j.optJSONObject("vars");
         if (j.optJSONObject("launch") != null) g.launch = j.optJSONObject("launch");

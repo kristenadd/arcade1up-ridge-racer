@@ -24,6 +24,8 @@ public class MainActivity extends Activity {
     }
 
     @Override public boolean dispatchKeyEvent(KeyEvent e) {
+        // umidokey2 repeats the wheel and pedals as keys; unhandled, Android turns its B into Back.
+        if (e.getDevice() != null && "umidokey2".equals(e.getDevice().getName())) return true;
         int kc = e.getKeyCode();
         if ((kc == KeyEvent.KEYCODE_BACK || kc == KeyEvent.KEYCODE_ESCAPE) && e.getAction() == KeyEvent.ACTION_UP) {
             finish(); // the service keeps running

@@ -74,8 +74,8 @@ Section 0 is a porting guide: the hardware, what software can run on it, and mea
   - Wheel: 0 = full left, 128 = centre, 255 = full right. The ends are reached at about 90°; the wheel turns further, but nothing reports it (section 13).
 - **Buttons:** `/dev/umidokey`, P1 as a 16-bit little-endian word: START `0x0020`, shift up `0x0040`, VIEW `0x0080`, LIVE `0x0200`, shift down `0x4000`.
 - **Who can read them:** apps with `targetSdkVersion` 25 or lower, which run in the `untrusted_app_25` SELinux domain. Higher targets are refused. Grid Start, the Wheel Bridge and Keisho all target 25 for this reason.
-- **Key events:** the same controls also arrive as ordinary key events, digital only, from the `umidokey2` and `robot` devices (§4). Those are enough for menus.
-- **Games must explicitly ignore `umidokey2`.** It repeats the wheel as D-pad left/right and gas/brake as A/B, so a game that accepts its events gets digital steering and pedals on top of the analog values from `/dev/umidokey3`. Not binding it isn't enough, because an engine's default gamepad or keyboard mapping can still pick it up. Filter by device name (`event.getDevice().getName()`) and consume the event, so Android doesn't turn an unhandled A/B into its fallback select/back key. Use it for menus at most, never during play. For RetroArch, see §5.
+- **Key events:** the same controls also arrive as ordinary key events, digital only, from the `umidokey2` and `robot` devices (§4). The buttons on `robot` are enough for menus; `umidokey2` is not to be used (next item).
+- **Games must explicitly ignore `umidokey2`.** It repeats the wheel as D-pad left/right and gas/brake as A/B, so a game that accepts its events gets digital steering and pedals on top of the analog values from `/dev/umidokey3`. Not binding it isn't enough, because an engine's default gamepad or keyboard mapping can still pick it up. Filter by device name (`event.getDevice().getName()`) and consume the event, so Android doesn't turn an unhandled A/B into its fallback select/back key. Never use it, in menus either (the owner's rule since 2026-12-26). For RetroArch, see §5.
 - **No virtual gamepad:** apps can't write `/dev/uinput`. RetroArch gets the analog controls through the Wheel Bridge's Network RetroPad, and a port can read the devices directly.
 - Details are in §2, §4 and §5.
 
@@ -539,9 +539,11 @@ A launcher laid out and driven like the stock one (carousel along the bottom, a 
   | Sega GT (30 fps game) | 98-100%, 31, menus only | not run |
   | 18 Wheeler (30 fps game) | 72-100%, 18-35, **no on-screen text, map, timer or speedometer** | 72-84%, 21-27, picture complete |
 
+  F355 Challenge and Hydro Thunder were added on 2026-12-26, on Lite: F355 62-63.6 fps while driving, Hydro Thunder (a 30 fps game) 31-32 in a race. Hydro Thunder's spray and reflections were dark blocks with the shared `per-strip` transparency sorting, so it has its own options, `config/FlycastLite/Hydro Thunder (USA) (Rev 1).opt`, a copy of `FlycastLite.opt` with `reicast_alpha_sorting = "per-triangle (normal)"`, at the same speed.
+
   18 Wheeler's missing text is in the unmodified Lite too, so it isn't from `cabinet-speed.patch`. Sega Rally 2 showed a black screen at 9 fps on Lite (stock not tried) and was deleted on 2026-12-24.
 - **Dreamcast memory cards:** the stock core shares `system/dc/vmu_save_A1.bin` between games; Lite keeps one per game in `saves/FlycastLite/<game>.A1.bin` (`reicast_per_content_vmus`). Saves don't carry over between the cores by themselves; the Daytona USA and Crazy Taxi saves were copied to Lite's cards on 2026-12-24. The Daytonas ask "Create game data?" with No selected: the wheel moves it to Yes.
-- **Dreamcast controls (2026-12-24):** gas R trigger, brake L trigger, lever down (shift up) A, lever up (shift down) B, LIVE X, VIEW Y. No cabinet control sends the D-pad, only a keyboard's arrows. Star Wars Racer differs (gas A, brake X, LIVE Y, VIEW R trigger). The layouts are in `make_content.py`; LIVE needs the `live` key of Wheel Bridge 0.2.
+- **Dreamcast controls (2026-12-24):** gas R trigger, brake L trigger, lever down (shift up) A, lever up (shift down) B, LIVE X, VIEW Y. Apart from LIVE in F355 Challenge, no cabinet control sends the D-pad, only a keyboard's arrows. Star Wars Racer differs (gas A, brake X, LIVE Y, VIEW R trigger), and so do F355 Challenge (lever down A = shift up, lever up X = shift down, VIEW B = back and assist select, LIVE D-pad Down for its vertical menus) and Hydro Thunder (LIVE A = boost, as well as lever down). The layouts are in `make_content.py`; LIVE needs the `live` key of Wheel Bridge 0.2.
 - **Flycast Lite at full speed (2026-12-23):** Crazy Taxi holds the panel's 63.6 fps with 100% of the audio on time, in the demo and while driving. The unmodified Lite drew about 40 fps in the same scenes and the stock core 37–52. What limited it was the render thread: each draw call costs 15–20 µs in the Mali driver, and there were 700–900 per frame. The changes are in `downloads/flycast-lite-android/cabinet-speed.patch` (applied by `build.sh`; the build before them is in `previous-build/`):
   - Polygons with the same drawing state are merged into one draw call, only where that can't change the picture. Polygons that are off screen or face away are left out.
   - Display lists are parsed on a thread of their own, and up to 3 frames can be queued, so a slow frame no longer means a dropped one (at the cost of up to a few frames of delay when the queue fills).
@@ -549,7 +551,7 @@ A launcher laid out and driven like the stock one (carousel along the bottom, a 
   - Checked by drawing demo frames both ways: identical apart from at most 8 pixels per frame along seams. Build with `CABFLAGS="-DCABPROF -DCABCOMPARE"` to repeat that (log tag CABCMP), or with `CABFLAGS=-DCABPROF` for timings.
   - Five-minute run (demo and driving): no crash; RetroArch grew from 309 to 345 MB, mostly when a game started. One hitch of 120–140 ms remains, right after choosing the driver, when the city loads.
   - Tried without gain: sampler objects, a texture copy per wrap mode.
-- **More Naomi games (2026-12-25), ROMs on the SD card and in Grid Start.** Tried with injected input; the real wheel, pedals and shifter are not tried yet.
+- **More Naomi games (2026-12-25), ROMs on the SD card.** Since 2026-12-26 Grid Start shows only Crazy Taxi in Naomi, at the owner's request: the others' JSON files have `"hidden": true`, and their ROMs and artwork are still there. Tried with injected input; the real wheel, pedals and shifter are not tried yet.
 
   | Game | Set | Core | Result |
   |---|---|---|---|
@@ -637,7 +639,8 @@ The MAME 2003-Plus runs of Rad Mobile and Rad Rally used that core's own sets, w
 - **neGcon Test, 2026-12-24:** `tools/NegconTest`, a PS1 program at `RetroArch/roms/psx/NegconTest.exe`, started from Settings with the PS1 layout. Checked on the cabinet with injected input: full lock reads -100/+100, half the stick 13% (the core's cubic curve, on at the time; linear gives 50%), half pedals 50%, full 100%; every button lights its own; START + LIVE's quit combo returns to Grid Start. Tried with the real wheel (twist reached 100% both ways); not on a real PlayStation.
 - **Full lock reads at 90°, but the wheel turns further (2026-12-24, a limit of the sensor):** recalibrating didn't change it. The stock calibration screen logs the controller's replies (tag `SerialHelperTAG`), so its run is on record: raw 12-bit wheel sensor 0 at the left stop, 4092 at the right, 2120 at centre, and `A7 0E F5 FF…` (saved). The sensor's whole range is used up by 90°, and the calibration was already at its widest (8 / 248). No software can report the rest; it would take a different sensor or gearing. The launcher crashed as the calibration screen closed, after the save.
 - **Wheel and Pedal Test, 2026-12-24:** shows degrees and percent with `/dev/umidokey3`'s own bytes underneath (RAW), and no dead zone. Full lock is now labelled 90°, as measured by eye; the old 120° was an assumption.
-- **umidokey2 (2026-12-24):** RetroArch sees it as a gamepad with nothing bound. A virtual pad with the same name, pressing its button and left arrow, did nothing in RoadBlasters (MAME 2003-Plus) or Pole Position (FBNeo). The adb shell isn't allowed to write to the real `/dev/input/event3`.
+- **umidokey2 in our own apps (2026-12-26):** Grid Start drops every key event from it, whether or not the raw devices can be read, and so do the Wheel Bridge's status screen (in the source, not yet on the cabinet) and Wheel and Pedal Test. Android can report one of its keys as held at rest.
+- **umidokey2 in RetroArch (2026-12-24):** RetroArch sees it as a gamepad with nothing bound. A virtual pad with the same name, pressing its button and left arrow, did nothing in RoadBlasters (MAME 2003-Plus) or Pole Position (FBNeo). The adb shell isn't allowed to write to the real `/dev/input/event3`.
 - **Free play, attract sound and USA settings (2026-12-24), for the five games still on FBNeo and MAME:**
   - Pole Position I and II: core options `fbneo-dipswitch-<set>-Coin_A` "Free Play", `-Demo_Sounds` "On", `-Speed_Unit` "mph" in `config/FinalBurn Neo/FinalBurn Neo.opt`. The Pole Position II ROM is the Japanese set, so its text stays Japanese; the USA one is `polepos2a`, whose ROMs aren't on the cabinet.
   - RoadBlasters, Hard Drivin', Race Drivin': set in the games' own service menus and saved in `nvram/*.nv`. Free Play is the last choice under **Bonus Adder** on the Coin Options page, not under Coin Mode. RoadBlasters has Music In Attract Mode (on). The Drivin' games have no attract sound setting; both were already on miles per hour.
@@ -689,3 +692,44 @@ The Ridge Racer system in Grid Start lists the five games, in this order: Ridge 
 - The same scene without anything on it is `icon_racer_game_background.png` in `com.arcade`, in brighter colours.
 - Grid Start uses them for a splash of its own before the other games (`tools/GridStart/make_splash.py`, README "The controls splash"). **Installed on the cabinet 2026-12-25**: opening it, brake, and starting Race Drivin' from it work there with injected keys; not yet tried with the real pedals. The labels were added to the cabinet's own JSON files, which hold games the Mac's content folder lacks; the files before that are in `tools/GridStart/content/cabinet-json-before-splash-2026-12-25/`.
 - The labels come from each port's README or source and the `controls` layouts, not from trying each control in each game. Three ports read the lever the other way round from the rest: Power Drift and Rad Rally (up = high gear) and OutRunners (up = shift up). OutRun 2006 sends R1 for up and L1 for down, taken here as shift up and down.
+
+## 17. Final Lap, Super Monaco GP and Chase H.Q. (2026-12-25)
+
+Tested on the cabinet with injected input and screenshots, not yet with the real wheel. Full speed is the panel's 63.6 fps.
+
+| Game | FBNeo | MAME 2003-Plus | Grid Start uses |
+|---|---|---|---|
+| Final Lap | about 37 fps | 63.6, racing | `mame2003_plus_wheel` |
+| Final Lap 2 | about 37 fps | 63.6, racing | `mame2003_plus_wheel` |
+| Final Lap 3 | 35-43 fps | 63.6, racing (as `finalp3a`) | `mame2003_plus_wheel` |
+| Final Lap R | no driver | no driver | hidden |
+| Super Monaco GP | **63.6** with the decrypted set and Cyclone; 50-55 otherwise | 54-56 in a race | `fbneo`, set `smgpd` |
+| Chase H.Q. | mostly 63.6, dips to 61, one CPU core full | 63.6, about 60% of a core | `mame2003_plus_wheel` |
+
+- **ROM sets:** the supplied Final Lap 1, 2 and 3 zips each lacked one or two shared chips (`sys2c65c.bin` a5b2a4ff, `lh5762.6n` 90db1bf6), all present in the other zips, so the cabinet has completed copies. MAME 2003-Plus's own `finalap3` is the Japanese set; the supplied World one runs there under the name `finalp3a` (three graphics checksums differ from its list, and it looks right).
+- **Super Monaco GP needs a decrypted set plus FBNeo's Cyclone CPU core.** Grid Start runs `smgpd` (World, Rev B), and `config/FinalBurn Neo/smgpd.opt`, a copy of `FinalBurn Neo.opt` with `fbneo-cyclone = "enabled"`, turns Cyclone on for that game only. It held 63.6 fps for a whole qualifying lap and in the demo's race with other cars, at 86-89% of a core. Without Cyclone the same set does 54. Cyclone gives a black screen on the encrypted `smgp`.
+  - All 13 added versions run. Decrypted, with Cyclone, 63.6 fps: `smgpd`, `smgp5d`, `smgp6d`, `smgpjd`, `smgpu1d`, `smgpu2d`. Encrypted, 49-55 fps: `smgp5`, `smgp6`, `smgpj`, `smgpja`, `smgpu`, `smgpu1`, `smgpu2`. The US ones show km/h too.
+  - MAME 2003-Plus has only `smgp`, and wants the two decrypted chips from `smgpd.zip` inside `smgp.zip`; the cabinet's `smgp.zip` has them added. FBNeo's `smgpd` also needs `smgp.zip` beside it. The other versions aren't on the cabinet.
+- **Final Lap R** runs on Namco System FL, which neither core emulates.
+- **`mame2003_plus_wheel`** (`downloads/mame2003-plus-android/wheel-games.patch`, applied after `dial-steering.patch`): the stock core steers the Final Laps as a dial, so Final Lap was all-or-nothing and Final Lap 3 never re-centred. The wheel is now a paddle. Final Lap's centre is 0x7f; Final Lap 2 and 3 read it as signed, with 0 straight ahead, and spin on the grid if given 0x7f. Both pedals are analog on the right stick.
+- **Chase H.Q.:** the patch makes the gear button change gear on each press, starting in low. Holding it was the only way before. Standing starts: 195 km/h in low against 37 in high after the same time. Turbo and brake work.
+- `finalap2.nv` and `finalp3a.nv`, the factory settings from the ROM zips, were added to MAME 2003-Plus's `nvram` folder.
+- **Free play:** START alone starts all five; no coin is needed.
+  - Super Monaco GP has a real free play setting: `fbneo-dipswitch-smgpd-Coin_A` and `Coin_B`, both "Free Play (if coin ... too) or 1C/1C", in `smgpd.opt`. It shows FREE PLAY.
+  - The Final Laps and Chase H.Q. have none, so `mame2003_plus_wheel` inserts a coin itself when START is pressed, then presses START half a second later. Their screens still say "insert coin". The Final Laps then wait for the gas pedal.
+- **Demo sound**, measured by running the cores without a screen, since the cabinet's volume was down:
+  - Chase H.Q.: always on.
+  - Final Lap 3: ATTRACT SOUND in the test menu, now on, saved in `finalp3a.nv` (byte 7). The music plays during the race demo, about 45 to 55 seconds in.
+  - Super Monaco GP: ADVERTIZE SOUND in the test menu, now on, saved in `saves/FinalBurn Neo/fbneo/smgpd.fs`. Hold START to open the menu; START moves, holding it selects, the lever changes.
+  - Final Lap and Final Lap 2: no such setting in their menus, and silent for the 45 seconds measured.
+- Grid Start has new Namco and Taito systems, after Atari. Super Monaco GP is last under Out Run.
+
+## 18. A background for each game in Grid Start (2026-12-25)
+
+- Every game but OutRun 2006 (its demo is a video) has its own picture behind it in the games list: `<game>.background.jpg`, 1280×960, beside its JSON on the cabinet and in the local `content/` folder. README "content" has the format. The shade over these is lighter than over a system's background.
+- Most are the attract mode, taken from the cabinet's screen or by running the core without one, cropped where there was text or a logo.
+- Where the demo is covered in text, the shot is from the start of a race instead:
+  - **The five Ridge Racer launcher games:** they wait at their controls screen for START (`input keyevent 66`), then for the real gas pedal, which injected keys can't press. So these came from MAME on the Mac, with a Lua script pressing the gas and blanking most of the text layer (`textram`).
+  - **OutRunners and Rad Rally:** from their ports' desktop builds, which play a control script and write chosen frames.
+  - **Crazy Taxi (Naomi), Hydro Thunder and Star Wars Racer:** on the cabinet, with buttons and gas injected through RetroArch's Network RetroPad.
+- To replace one, copy a new `<game>.background.jpg` over it.

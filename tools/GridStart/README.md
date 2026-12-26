@@ -44,7 +44,8 @@ They're synthesized when the launcher starts. To replace one, put
 `"sound_volume"` (0 to 1, default 0.8) and `"sounds": false` turns them off.
 
 Grid Start reads the wheel, pedals and buttons straight from `/dev/umidokey3`
-and `/dev/umidokey`, like Keisho and the stock launcher do. Off the cabinet it
+and `/dev/umidokey`, like Keisho and the stock launcher do. It always ignores the key
+presses of `umidokey2`, which only repeat the wheel and pedals. Off the cabinet it
 uses keys instead: arrows to choose, Space or Z for gas, Esc or X for brake,
 Enter for START, Up/Down for the shifter, V for VIEW. F5 reloads the content
 folder.
@@ -68,10 +69,11 @@ GridStart/
       cabinet.png               shown in the panel on the system selector (otherwise the logo is)
       daytona.png               a game's logo …
       daytona.json              … and its sidecar
+      daytona.background.jpg    shown behind that game in the games list, in place of the system's
 ```
 
-Every image in a system's folder other than logo, background and cabinet is a
-game. A sidecar is optional, and so is everything in it.
+Every image in a system's folder other than logo, background, cabinet and
+`<game>.background` is a game. A sidecar is optional, and so is everything in it.
 
 `make_content.py <art folder> <out folder>` builds this folder from a folder of
 images laid out the same way (one subfolder per system): it copies the images, shrinks
@@ -109,6 +111,7 @@ panel inside the system as well. Out Run is set up this way.
   "subtitle": "Sega · 1995",
   "order": 2,
   "logo": "srally.png",            // default: <game>.png
+  "background": "srally.jpg",      // default: <game>.background.<png|jpg|webp>, else the system's
   "hidden": false,
   "launcher": "keisho",            // default: the system's
   "vars": { "set": "srallyc" },    // default set: the file name
@@ -297,8 +300,13 @@ Start comes back to the front, it resets the bridge to the default.
 | Where | Layout | Why |
 |---|---|---|
 | Dreamcast (`system.json`) | gas `R2`, brake `L2`, lever down (shift up) `B`, lever up (shift down) `A`, LIVE `Y`, VIEW `X`, no wheel D-pad | the Dreamcast's triggers, A, B, X and Y; only a keyboard's arrows are the D-pad |
+| Dreamcast `f355.json` | lever down `B` (shift up), lever up `Y` (shift down), VIEW `A`, LIVE `DOWN` | the game's shift buttons are the Dreamcast's A and X; LIVE moves down its vertical menus |
+| Dreamcast `Hydro Thunder.json` | LIVE `B` | boost is the Dreamcast's A, which lever down already sends |
 | PlayStation (`system.json`) | gas and brake `[]`, lever down (shift up) `R`, lever up (shift down) `L`, VIEW `X`, LIVE `A`, no wheel D-pad, `wheel_modes` (LIVE + VIEW changes the steering response) | the neGcon reads twist and I/II from the sticks; neGcon A and B are RetroPad A and X |
 | Atari `roadblst.json` | gas and brake `[]` (gas is the right stick), VIEW `A`, shifter `Y`, no wheel D-pad | `mame2003_plus_dial` reads the gas from the right stick; the gun is A and the special weapon Y, so the default gas (A + R2) fired the gun |
+| Namco (`system.json`) | gas and brake `[]` (both are the right stick), shifter and VIEW `B`, no wheel D-pad | `mame2003_plus_wheel` reads both pedals from the right stick; the gear is one low/high toggle on B |
+| Taito `Chase HQ.json` | gas `B`, brake `A`, shifter `X`, VIEW `Y` (turbo), no wheel D-pad or pedal stick | MAME's buttons 1 to 4; the pedals are on/off, as in the game's driver |
+| Outrun `smgp.json` | gas `R2`, brake `L2`, lever down (shift up) `R`, lever up (shift down) `L`, no wheel D-pad or pedal stick | FBNeo's Super Monaco GP (`smgpd`, which needs its own `config/FinalBurn Neo/smgpd.opt` for full speed); the pedals are on/off |
 | Naomi `crzytaxi.json` | shift up `UP`, shift down `DOWN`, no wheel D-pad | Flycast reads Drive/Reverse from D-pad Up/Down |
 | Naomi, 18 Wheeler | gas `R2`, brake `L2`, lever up `A` (low/high), lever down `Y` (reverse), VIEW `DOWN`, LIVE `B` (horn), no wheel D-pad or pedal stick | the Naomi's buttons 2, 3 and 1; free play is on, so LIVE needn't be the coin |
 | Naomi, both Initial D games | gas `R2`, brake `L2`, lever up `A` (gear down), lever down `B` (gear up), VIEW `DOWN`, no wheel D-pad or pedal stick | the Naomi's buttons 2 and 1, and D-pad Down for the view |
@@ -450,6 +458,7 @@ What that sets up:
 | `autoconfig/` (`robot.cfg`, `umidokey2.cfg`) | profiles for the cabinet's own input devices that bind nothing, so they don't double up with the bridge |
 | `config/remaps/PCSX-ReARMed/PCSX-ReARMed.rmp` | every PS1 game uses a **neGcon** (the remap only sets the controller type; the buttons come from Grid Start's PS1 `controls`) |
 | `config/PCSX-ReARMed/PCSX-ReARMed.opt` | neGcon steering linear, no dead zone: twist follows the wheel directly |
+| `config/FlycastLite/Hydro Thunder (USA) (Rev 1).opt` | `FlycastLite.opt` with per-triangle transparency sorting, for the spray and reflections |
 | `config/Flycast/Flycast.opt` | Flycast's faster settings (sound DSP off, frame skip, no filtering) |
 | `config/FinalBurn Neo/FinalBurn Neo.opt` | FBNeo's core options |
 
@@ -473,9 +482,10 @@ open `Download/retroarch-cores`, and install each core in turn:
 
 | Core | Used for |
 |---|---|
-| `fbneo` | Out Run, Turbo Out Run, Rad Mobile, Pole Position I and II |
+| `fbneo` | Out Run, Turbo Out Run, Rad Mobile, Super Monaco GP, Pole Position I and II |
 | `mame2003_plus` | none since 2026-12-25 (Hard Drivin' and Race Drivin' are a native port, `io.github.harddrivin`) |
 | `mame2003_plus_dial` | RoadBlasters (built by `downloads/mame2003-plus-android/build.sh`) |
+| `mame2003_plus_wheel` | Final Lap 1, 2 and 3, Chase H.Q. (built by the same script) |
 | `flycast` | Naomi (18 Wheeler, Initial D Arcade Stage 1 and 2) and 18 Wheeler on the Dreamcast |
 | `flycast_lite` | Naomi (Crazy Taxi) and the other Dreamcast games (built by `downloads/flycast-lite-android/build.sh`) |
 | `pcsx_rearmed` | PlayStation |

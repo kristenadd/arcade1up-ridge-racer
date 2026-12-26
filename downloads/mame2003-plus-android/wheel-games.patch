@@ -1,0 +1,141 @@
+diff --git a/src/drivers/namcos2.c b/src/drivers/namcos2.c
+index dafcf9e..fd1208f 100644
+--- a/src/drivers/namcos2.c
++++ b/src/drivers/namcos2.c
+@@ -1063,11 +1063,11 @@ INPUT_PORTS_START( finallap )
+ 	PORT_START		/* 63B05Z0 - 8 CHANNEL ANALOG - CHANNEL 4 */
+ 	PORT_BIT( 0xff, IP_ACTIVE_LOW, IPT_UNUSED )
+ 	PORT_START		/* Steering Wheel */		/* sensitivity, delta, min, max */
+-	PORT_ANALOG( 0xff, 0x7f, IPT_DIAL|IPF_CENTER|IPF_PLAYER1, 75, 100, 0x00, 0xff )
++	PORT_ANALOG( 0xff, 0x7f, IPT_PADDLE|IPF_CENTER|IPF_PLAYER1, 100, 3, 0x00, 0xff )
+ 	PORT_START		/* Brake Pedal */
+-	PORT_ANALOG( 0xff, 0xff, IPT_PEDAL2, 100, 30, 0x00, 0xff )
++	PORT_ANALOG( 0xff, 0x00, IPT_PEDAL2, 100, 30, 0x00, 0xff )
+ 	PORT_START		/* Accelerator Pedal */
+-	PORT_ANALOG( 0xff, 0xff, IPT_PEDAL, 100, 15, 0x00, 0xff )
++	PORT_ANALOG( 0xff, 0x00, IPT_PEDAL, 100, 15, 0x00, 0xff )
+ 
+ 	PORT_START		/* 63B05Z0 - PORT H */
+ 	PORT_DIPNAME( 0x01, 0x01, "PortH 0x01")
+@@ -1126,12 +1126,12 @@ INPUT_PORTS_START( finalap3 )
+ 	PORT_START		/* 63B05Z0 - 8 CHANNEL ANALOG - CHANNEL 4 */
+ 	PORT_BIT( 0xff, IP_ACTIVE_LOW, IPT_UNUSED )
+ 	PORT_START		/* Steering Wheel */		/* sensitivity, delta, min, max */
+-	PORT_ANALOG( 0xff, 0x00, IPT_DIAL | IPF_PLAYER1, 50, 10, 0x00, 0xff )
++	PORT_ANALOG( 0xff, 0x00, IPT_PADDLE | IPF_CENTER | IPF_PLAYER1, 100, 3, 0x80, 0x7f )	/* signed: 0 is straight ahead */
+ 
+ 	PORT_START		/* Brake Pedal */
+-	PORT_ANALOG( 0xff, 0xff, IPT_PEDAL2, 100, 30, 0x00, 0xff )
++	PORT_ANALOG( 0xff, 0x00, IPT_PEDAL2, 100, 30, 0x00, 0xff )
+ 	PORT_START		/* Accelerator Pedal */
+-	PORT_ANALOG( 0xff, 0xff, IPT_PEDAL, 100, 15, 0x00, 0xff )
++	PORT_ANALOG( 0xff, 0x00, IPT_PEDAL, 100, 15, 0x00, 0xff )
+ 
+ 	PORT_START		/* 63B05Z0 - PORT H */
+ 	PORT_DIPNAME( 0x01, 0x01, "PortH 0x01")
+@@ -4373,8 +4373,8 @@ GAME( 1990, kyukaidk, 0,        default,  default,  kyukaidk, ROT0,   "Namco", "
+ GAME( 1990, kyukaido, kyukaidk, default,  default,  kyukaidk, ROT0,   "Namco", "Kyuukai Douchuuki (Japan old version)" )
+ GAMEX(1990, dsaber,   0,        default,  default,  dsaber,   ROT90,  "Namco", "Dragon Saber", GAME_IMPERFECT_GRAPHICS )
+ GAMEX(1990, dsaberj,  dsaber,   default,  default,  dsaberj,  ROT90,  "Namco", "Dragon Saber (Japan)", GAME_IMPERFECT_GRAPHICS )
+-GAMEX(1990, finalap2, 0,        finallap, finallap, finalap2, ROT0,   "Namco", "Final Lap 2", GAME_IMPERFECT_GRAPHICS  )
+-GAMEX(1990, finalp2j, finalap2, finallap, finallap, finalap2, ROT0,   "Namco", "Final Lap 2 (Japan)", GAME_IMPERFECT_GRAPHICS  )
++GAMEX(1990, finalap2, 0,        finallap, finalap3, finalap2, ROT0,   "Namco", "Final Lap 2", GAME_IMPERFECT_GRAPHICS  )
++GAMEX(1990, finalp2j, finalap2, finallap, finalap3, finalap2, ROT0,   "Namco", "Final Lap 2 (Japan)", GAME_IMPERFECT_GRAPHICS  )
+ GAMEC(1990, gollygho, 0,        gollygho, gollygho, gollygho, ROT180, "Namco", "Golly! Ghost!", &gollygho_ctrl, &gollygho_bootstrap )
+ /* Not dumped: Bubble Trouble (Golly Ghost II) */
+ GAME( 1990, rthun2,   0,        default,  default,  rthun2,   ROT0,   "Namco", "Rolling Thunder 2" )
+diff --git a/src/drivers/taito_z.c b/src/drivers/taito_z.c
+index 84a10ff..179b7c4 100644
+--- a/src/drivers/taito_z.c
++++ b/src/drivers/taito_z.c
+@@ -1825,7 +1825,7 @@ INPUT_PORTS_START( chasehq )	/* IN3-6 perhaps used with cockpit setup? */ /**/
+ 	PORT_BIT( 0x02, IP_ACTIVE_LOW,  IPT_TILT )
+ 	PORT_BIT( 0x04, IP_ACTIVE_LOW,  IPT_UNKNOWN )
+ 	PORT_BIT( 0x08, IP_ACTIVE_LOW,  IPT_START1 )
+-	PORT_BIT( 0x10, IP_ACTIVE_HIGH, IPT_BUTTON4 | IPF_PLAYER1 )	/* gear */
++	PORT_BIT( 0x10, IP_ACTIVE_LOW,  IPT_BUTTON4 | IPF_PLAYER1 | IPF_TOGGLE )	/* gear: starts in low, each press changes it */
+ 	PORT_BIT( 0x20, IP_ACTIVE_LOW,  IPT_BUTTON1 | IPF_PLAYER1 )	/* accel */
+ 	PORT_BIT( 0x40, IP_ACTIVE_LOW,  IPT_UNKNOWN )
+ 	PORT_BIT( 0x80, IP_ACTIVE_LOW,  IPT_UNKNOWN )
+diff --git a/src/inptport.c b/src/inptport.c
+index 8ea6d52..12c32a7 100644
+--- a/src/inptport.c
++++ b/src/inptport.c
+@@ -332,7 +332,7 @@ struct ipd inputport_defaults[] =
+   { IPT_PEDAL                 | IPF_PLAYER8, "P8 Pedal 1",     SEQ_DEF_1(JOYCODE_8_BUTTON6) },
+   { (IPT_PEDAL+IPT_EXTENSION) | IPF_PLAYER8, "P8 Auto Release <Y/N>", SEQ_DEF_1(KEYCODE_Y) },
+ 
+-  { IPT_PEDAL2                 | IPF_PLAYER1, "P1 Pedal 2",     SEQ_DEF_1(JOYCODE_1_BUTTON5) },
++  { IPT_PEDAL2                 | IPF_PLAYER1, "P1 Pedal 2",     SEQ_DEF_3(JOYCODE_1_BUTTON5, CODE_OR, JOYCODE_1_RIGHT_DOWN) }, /* right stick down: analog */
+   { (IPT_PEDAL2+IPT_EXTENSION) | IPF_PLAYER1, "P1 Auto Release <Y/N>", SEQ_DEF_1(KEYCODE_Y) },
+   { IPT_PEDAL2                 | IPF_PLAYER2, "P2 Pedal 2",     SEQ_DEF_1(JOYCODE_2_BUTTON5) },
+   { (IPT_PEDAL2+IPT_EXTENSION) | IPF_PLAYER2, "P2 Auto Release <Y/N>", SEQ_DEF_1(KEYCODE_Y) },
+@@ -1316,6 +1316,51 @@ ScanJoysticks( struct InputPort *in )
+ 	}
+ } /* ScanJoysticks */
+ 
++/* Free play for games whose own settings have none: START puts a coin in, then is
++   pressed itself half a second later. The coin button still works. */
++static int start_coin_timer;	/* 0: idle, otherwise frames since START went down */
++
++static int start_coin_game(void)
++{
++	static const char *const games[] = { "finallap", "finalap2", "finalap3", "chasehq" };
++	const struct GameDriver *d = Machine->gamedrv;
++	int i;
++
++	for (i = 0; i < sizeof(games) / sizeof(games[0]); i++)
++		if (!strcmp(d->name, games[i]) || (d->clone_of && !strcmp(d->clone_of->name, games[i])))
++			return 1;
++	return 0;
++}
++
++static void start_coin_update(void)
++{
++	int start;
++
++	if (!start_coin_game())
++	{
++		start_coin_timer = 0;
++		return;
++	}
++	/* the button itself: the Final Laps have no IPT_START1 */
++	start = seq_pressed(input_port_type_seq(IPT_START1));
++	if (start_coin_timer ? (start_coin_timer < 40 || start) : start)
++	{
++		if (start_coin_timer < 40) start_coin_timer++;
++	}
++	else
++		start_coin_timer = 0;
++}
++
++static int start_coin_pressed(const struct InputPort *in, int pressed)
++{
++	if (start_coin_timer)
++	{
++		if ((in->type & ~IPF_MASK) == IPT_COIN1) return pressed || start_coin_timer <= 8;
++		if ((in->type & ~IPF_MASK) == IPT_START1) return start_coin_timer >= 30;
++	}
++	return pressed;
++}
++
+ void update_input_ports(void)
+ {
+ 	int port,ib;
+@@ -1347,6 +1392,7 @@ profiler_mark(PROFILER_INPUT);
+ 	}
+ 
+ 	ScanJoysticks( in ); /* populates mJoyCurrent[] */
++	start_coin_update();
+ 
+ 	/* scan all the input ports */
+ 	port = 0;
+@@ -1405,7 +1451,7 @@ profiler_mark(PROFILER_INPUT);
+ 				{
+ 					InputSeq* seq;
+ 					seq = input_port_seq(in);
+-					if (seq_pressed(seq))
++					if (start_coin_pressed(in, seq_pressed(seq)))
+ 					{
+ 						/* skip if coin input and it's locked out */
+ 						if ((in->type & ~IPF_MASK) >= IPT_COIN1 &&

@@ -311,15 +311,16 @@ public class MainActivity extends Activity implements LauncherView.Model, Cabine
         sounds.play("move");
     }
 
-    /** Keys: a keyboard or gamepad off the cabinet, and the cabinet's own key events when the raw devices aren't readable. */
+    /** Keys: a keyboard or gamepad off the cabinet, and the cabinet's buttons when the raw devices aren't readable. */
     @Override public boolean dispatchKeyEvent(KeyEvent k) {
         int code = k.getKeyCode();
         if (code == KeyEvent.KEYCODE_VOLUME_UP || code == KeyEvent.KEYCODE_VOLUME_DOWN || code == KeyEvent.KEYCODE_VOLUME_MUTE)
             return super.dispatchKeyEvent(k);
         if (k.getAction() != KeyEvent.ACTION_DOWN) return true;
-        // On the cabinet the raw reader already has the wheel, pedals and buttons:
-        // drop the same presses arriving as key events from its two input devices.
-        if (input.alive() && isCabinetDevice(k)) return true;
+        // umidokey2 only repeats the wheel and pedals as key presses: never use it. The raw
+        // reader has the buttons too, so "robot" counts only when that can't be read.
+        String dev = deviceName(k);
+        if (dev.startsWith("umidokey") || input.alive() && dev.equals("robot")) return true;
         CabinetInput.Ev e = null;
         boolean repeat = k.getRepeatCount() > 0;
         switch (code) {
@@ -344,10 +345,9 @@ public class MainActivity extends Activity implements LauncherView.Model, Cabine
         return true;
     }
 
-    private static boolean isCabinetDevice(KeyEvent k) {
+    private static String deviceName(KeyEvent k) {
         InputDevice d = k.getDevice();
-        String n = d != null ? d.getName() : "";
-        return n.startsWith("umidokey") || n.equals("robot");
+        return d != null && d.getName() != null ? d.getName() : "";
     }
 
     // ------------------------------------------------------------------ launching
