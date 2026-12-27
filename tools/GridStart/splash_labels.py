@@ -79,6 +79,10 @@ GAMES = {
     ("Atari", "roadblst"): {**RETROARCH, "brake": "", "view": "Fire", "shifter": "Special weapon"},
     ("Atari", "harddriv"): DRIVIN,
     ("Atari", "racedriv"): DRIVIN,
+    ("Atari", "San Francisco Rush Extreme Racing"): {"start": "Start / reset car", "view": "Change view / more cars", "live": "Coin / music",
+                                      "lever_up": "Shift down / reverse", "lever_down": "Shift up"},
+    ("Atari", "San Francisco Rush The Rock"): {"start": "Start / reset car", "view": "Change view / more cars / mirror track", "live": "Coin / music",
+                                               "lever_up": "Shift down / reverse", "lever_down": "Shift up"},
     ("Naomi", "crzytaxi"): {**COIN, **TAXI},
     ("Naomi", "18 Wheeler - American Pro Trucker (USA)"):
         {"view": "Change view", "live": "Horn", "lever_up": "Low / high", "lever_down": "Reverse"},

@@ -576,6 +576,45 @@ GAMES = {
                          {"id": "original", "label": "Frame rate", "default": "0",
                           "values": [{"label": "Smooth", "value": "0"}, {"label": "Original", "value": "1"}]},
                      ]},
+        # The native San Francisco Rush (sanfranciscorush-decomp). The difficulties are those of the game's own settings.
+        # 30 is what the arcade board showed.
+        "San Francisco Rush Extreme Racing": {
+            "title": "San Francisco Rush", "subtitle": "Atari · 1996 · native port", "order": 7, "launcher": "app",
+            "vars": {"package": "com.kaddington.sfrush"},
+            "launch": {"activity": ".RushActivity",
+                       "extras": {"free_play": "${free_play}", "difficulty": "${difficulty}",
+                                  "fps": "${fps}", "resolution": "${resolution}"}},
+            "options": [
+                {"id": "free_play", "label": "Free play", "default": "1",
+                 "values": [{"label": "On", "value": "1"}, {"label": "Off", "value": "0"}]},
+                {"id": "difficulty", "label": "Difficulty", "default": "2",
+                 "values": [{"label": "Easy", "value": "1"}, {"label": "Medium", "value": "2"},
+                            {"label": "Hard", "value": "3"}]},
+                {"id": "fps", "label": "Frame rate", "default": "60",
+                 "values": [{"label": "60 fps", "value": "60"}, {"label": "30 fps (arcade)", "value": "30"}]},
+                {"id": "resolution", "label": "Resolution", "default": "native",
+                 "values": [{"label": "1x (arcade)", "value": "1"}, {"label": "2x", "value": "2"},
+                            {"label": "Native", "value": "native"}]},
+            ]},
+        # The Rock edition, from the same project. Its difficulty is the time allowed, two of the game's eight steps apart.
+        "San Francisco Rush The Rock": {
+            "title": "San Francisco Rush: The Rock", "subtitle": "Atari · 1997 · native port", "order": 8, "launcher": "app",
+            "vars": {"package": "com.kaddington.sfrushrk"},
+            "launch": {"activity": ".RushActivity",
+                       "extras": {"free_play": "${free_play}", "difficulty": "${difficulty}",
+                                  "fps": "${fps}", "resolution": "${resolution}"}},
+            "options": [
+                {"id": "free_play", "label": "Free play", "default": "1",
+                 "values": [{"label": "On", "value": "1"}, {"label": "Off", "value": "0"}]},
+                {"id": "difficulty", "label": "Difficulty", "default": "2",
+                 "values": [{"label": "Easy", "value": "1"}, {"label": "Medium", "value": "2"},
+                            {"label": "Hard", "value": "3"}]},
+                {"id": "fps", "label": "Frame rate", "default": "60",
+                 "values": [{"label": "60 fps", "value": "60"}, {"label": "30 fps (arcade)", "value": "30"}]},
+                {"id": "resolution", "label": "Resolution", "default": "native",
+                 "values": [{"label": "1x (arcade)", "value": "1"}, {"label": "2x", "value": "2"},
+                            {"label": "Native", "value": "native"}]},
+            ]},
     },
     # In order of release: "order" is the year, and games of the same year go by title.
     "Namco": {
