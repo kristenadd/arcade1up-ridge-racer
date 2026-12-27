@@ -1,0 +1,1980 @@
+diff --git a/src/burn/drv/pst90s/d_namcofl.cpp b/src/burn/drv/pst90s/d_namcofl.cpp
+new file mode 100644
+index 0000000..938db94
+--- /dev/null
++++ b/src/burn/drv/pst90s/d_namcofl.cpp
+@@ -0,0 +1,1215 @@
++// FinalBurn Neo Namco System FL driver module
++// Based on MAME driver by R. Belmont and ElSemi, and on the NB-1 driver here
++//
++// i80960KA @ 20MHz, C75 (M37702) sound/io mcu, C352 sound, C116 palette, C123 tilemaps,
++// C169 roz, C355 sprites
++
++#include "tiles_generic.h"
++#include "i960_intf.h"
++#include "m377_intf.h"
++#include "c352.h"
++#include "burn_pal.h"
++#include "joyprocess.h"
++
++static UINT8 *AllMem;
++static UINT8 *RamEnd;
++static UINT8 *MemEnd;
++static UINT8 *AllRam;
++static UINT8 *DrvMainROM;
++static UINT8 *DrvMCUROM;
++static UINT8 *DrvMCUData;
++static UINT8 *DrvGfxROM[5];		// sprites, tiles, tile mask, roz, roz mask
++static UINT8 *DrvSndROM;
++static UINT8 *DrvNVRAM;
++static UINT8 *DrvWorkRAM;
++static UINT8 *DrvShareRAM;
++static UINT8 *DrvCommRAM;
++static UINT8 *DrvPalRAM;
++static UINT8 *DrvC123RAM;
++static UINT8 *DrvC123Ctrl;
++static UINT8 *DrvRozRAM;
++static UINT8 *DrvRozCtrl;
++static UINT8 *DrvSprRAM;
++static UINT8 *DrvSprBank;
++static UINT8 *DrvUnkRegs;
++static UINT16 *DrvPalRegs;
++static UINT32 *DrvPalette;
++static UINT16 *SpriteBitmap;	// priority << 12 | pen, 0xffff is empty
++static UINT8 *DrvTileOpaque[2];	// 0: empty, 1: mixed, 2: opaque (tiles, roz tiles)
++
++static UINT8 DrvRecalc;
++
++static INT32 main_bank;
++static UINT8 port6_data;
++static INT32 timer60hz;
++static INT32 nExtraCycles[2];
++static INT32 next_line;
++
++static UINT8 DrvJoy1[8];
++static UINT8 DrvDips[1];
++static UINT8 DrvReset;
++static UINT8 DrvMisc;
++static UINT8 DrvIn1;
++static INT16 Analog[4];
++static UINT8 nWheel, nAccel, nBrake;
++static ButtonToggle gear;
++
++#define SPR_TILE_MASK	0x7fff
++#define CHR_TILE_MASK	0xffff
++#define ROZ_TILE_MASK	0x1fff
++#define PAL_BLACK		0x2000
++
++#define A(a, b, c, d) {a, b, (UINT8*)(c), d}
++static struct BurnInputInfo FinalaprInputList[] = {
++	{"P1 Coin",			BIT_DIGITAL,	DrvJoy1 + 0,	"p1 coin"	},
++	{"P1 Start",		BIT_DIGITAL,	DrvJoy1 + 1,	"p1 start"	},	// not on the board: a coin, and the gas pedal, which starts a game
++	A("P1 Steering",	BIT_ANALOG_REL, &Analog[0],		"p1 x-axis"	),
++	A("P1 Accelerator",	BIT_ANALOG_REL, &Analog[1],		"p1 fire 1"	),
++	A("P1 Brake",		BIT_ANALOG_REL, &Analog[2],		"p1 fire 2"	),
++	A("P1 Pedals",		BIT_ANALOG_REL, &Analog[3],		"p1 z-axis"	),	// both pedals on one axis (gas is up)
++	{"P1 Gear Shift",	BIT_DIGITAL,	DrvJoy1 + 2,	"p1 fire 3"	},
++
++	{"Reset",			BIT_DIGITAL,	&DrvReset,		"reset"		},
++	{"Service",			BIT_DIGITAL,	DrvJoy1 + 3,	"service"	},
++	{"Dip A",			BIT_DIPSWITCH,	DrvDips + 0,	"dip"		},
++};
++#undef A
++
++STDINPUTINFO(Finalapr)
++
++static struct BurnDIPInfo FinalaprDIPList[] =
++{
++	DIP_OFFSET(0x09)
++	{0x00, 0xff, 0xff, 0x40, NULL			},
++
++	{0   , 0xfe, 0   ,    2, "Service Mode"	},
++	{0x00, 0x01, 0x40, 0x40, "Off"			},
++	{0x00, 0x01, 0x40, 0x00, "On"			},
++};
++
++STDDIPINFO(Finalapr)
++
++// ---------------------------------------------------------------------------
++// C116 palette. The chip has an 8-bit bus and big endian registers
++
++static inline void palette_update(INT32 c)
++{
++	UINT8 *p = DrvPalRAM + (((c & 0x1800) << 2) | (c & 0x7ff));
++	DrvPalette[c] = BurnHighCol(p[0x0000], p[0x0800], p[0x1000], 0);
++}
++
++static inline void c116_write(UINT32 offset, UINT8 data)
++{
++	offset &= 0x7fff;
++
++	if ((offset & 0x1800) == 0x1800) {
++		INT32 reg = (offset & 0xf) >> 1;
++		if (offset & 1)
++			DrvPalRegs[reg] = (DrvPalRegs[reg] & 0xff00) | data;
++		else
++			DrvPalRegs[reg] = (DrvPalRegs[reg] & 0x00ff) | (data << 8);
++		DrvPalRAM[offset] = data;
++		return;
++	}
++
++	if (DrvPalRAM[offset] == data) return;
++	DrvPalRAM[offset] = data;
++	palette_update(((offset & 0x6000) >> 2) | (offset & 0x7ff));
++}
++
++// ---------------------------------------------------------------------------
++// i960. Most of the map is direct, these get the rest
++
++static void set_main_bank(INT32 bank)
++{
++	main_bank = bank & 1;
++
++	// 0: ram at 00000000, rom at 10000000. 1 (reset): the other way round
++	UINT32 rom = main_bank ? 0x00000000 : 0x10000000;
++	UINT32 ram = main_bank ? 0x10000000 : 0x00000000;
++
++	i960MapMemory(NULL,			rom, rom + 0x0fffff, MAP_WRITE);
++	i960MapMemory(DrvMainROM,	rom, rom + 0x0fffff, MAP_READ);
++	i960MapMemory(DrvWorkRAM,	ram, ram + 0x0fffff, MAP_READ | MAP_WRITE);
++}
++
++static void main_write_byte(UINT32 address, UINT8 data)
++{
++	if ((address & 0xffff8000) == 0x30400000) {
++		c116_write(address, data);
++		return;
++	}
++
++	if ((address & 0xfffe0000) == 0x30e00000) {
++		UINT32 offset = address & 0x1ffff;
++		DrvSprRAM[offset] = data;
++
++		// the attributes and list also go to page 0, which the chip draws from
++		if (offset >= 0x10000 && offset < 0x12000) DrvSprRAM[offset - 0x10000] = data;
++		else if (offset >= 0x14000 && offset < 0x14400) DrvSprRAM[offset - 0x12000] = data;
++		return;
++	}
++
++	if ((address & 0xffffff80) == 0x40000000) {
++		if (address == 0x40000008) {
++			set_main_bank(data);
++		}
++		if ((address & 0x73) == 0x40) {
++			i960SetIRQLine((address >> 2) & 3, CPU_IRQSTATUS_NONE);
++		}
++		return;
++	}
++}
++
++static void main_write_word(UINT32 address, UINT16 data)
++{
++	if ((address & 0xfffe0000) == 0x30e00000) {
++		UINT32 offset = address & 0x1fffe;
++		UINT16 *ram = (UINT16*)DrvSprRAM;
++		data = BURN_ENDIAN_SWAP_INT16(data);
++		ram[offset / 2] = data;
++		if (offset >= 0x10000 && offset < 0x12000) ram[(offset - 0x10000) / 2] = data;
++		else if (offset >= 0x14000 && offset < 0x14400) ram[(offset - 0x12000) / 2] = data;
++		return;
++	}
++
++	main_write_byte(address + 0, data);
++	main_write_byte(address + 1, data >> 8);
++}
++
++static void main_write_dword(UINT32 address, UINT32 data)
++{
++	main_write_word(address + 0, data);
++	main_write_word(address + 2, data >> 16);
++}
++
++static UINT8 main_read_byte(UINT32 address)
++{
++	if ((address & 0xffffff00) == 0x30380000) {	// network
++		if (address & 1) return 0;
++		return ((address & 0xff) == 2) ? 0x7d : 0xff;
++	}
++
++	if (address >= 0xfffffffc) return 0xff;
++
++	return 0;
++}
++
++static UINT16 main_read_word(UINT32 address)
++{
++	return main_read_byte(address) | (main_read_byte(address + 1) << 8);
++}
++
++static UINT32 main_read_dword(UINT32 address)
++{
++	return main_read_word(address) | (main_read_word(address + 2) << 16);
++}
++
++// ---------------------------------------------------------------------------
++// C75
++
++static void mcu_write_byte(UINT32 address, UINT8 data)
++{
++	if (address >= 0x4000 && address <= 0xbfff) {
++		address -= 0x4000;
++		DrvShareRAM[address] = data;
++		// the BIOS has a very short window on the sync signal: let the i960 at it at once
++		if (address == 0x6000 && (data & 0x80)) M377RunEnd();
++		return;
++	}
++
++	if ((address & 0xfff000) == 0x2000) {
++		c352_write((address & 0xfff) / 2, data);
++		return;
++	}
++}
++
++static void mcu_write_word(UINT32 address, UINT16 data)
++{
++	if (address >= 0x4000 && address <= 0xbfff) {
++		address -= 0x4000;
++		DrvShareRAM[address + 0] = data;
++		DrvShareRAM[address + 1] = data >> 8;
++		if (address == 0x6000 && (data & 0x80)) M377RunEnd();
++		return;
++	}
++
++	if ((address & 0xfff000) == 0x2000) {
++		c352_write((address & 0xfff) / 2, data);
++		return;
++	}
++}
++
++static UINT8 mcu_read_byte(UINT32 address)
++{
++	if ((address & 0xfff000) == 0x2000) {
++		return c352_read((address & 0xfff) / 2);
++	}
++
++	return 0xff;
++}
++
++static UINT16 mcu_read_word(UINT32 address)
++{
++	if ((address & 0xfff000) == 0x2000) {
++		return c352_read((address & 0xfff) / 2);
++	}
++
++	return 0xffff;
++}
++
++static void mcu_write_port(UINT32 address, UINT8 data)
++{
++	if (address == M37710_PORT6) port6_data = data;
++}
++
++static UINT8 mcu_read_port(UINT32 address)
++{
++	switch (address)
++	{
++		case M37710_ADC5_L: return nWheel;
++		case M37710_ADC6_L: return nBrake;
++		case M37710_ADC7_L: return nAccel;
++
++		case M37710_PORT6:
++			return port6_data;
++
++		case M37710_PORT7:
++			switch (port6_data & 0xf0) {
++				case 0x20: return DrvMisc;
++				case 0x40: return DrvIn1;
++			}
++			return 0xff;
++	}
++
++	if (address >= 0x10 && address <= 0x1f) return (address & 1) ? 0x00 : 0xff;
++
++	return 0x00;
++}
++
++// ---------------------------------------------------------------------------
++
++static INT32 DrvDoReset(INT32 clear_mem)
++{
++	if (clear_mem) {
++		memset (AllRam, 0, RamEnd - AllRam);
++	}
++
++	set_main_bank(1);
++
++	i960Open(0);
++	i960Reset();
++	i960Close();
++
++	M377Open(0);
++	M377Reset();
++	M377Close();
++
++	c352_reset();
++
++	port6_data = 0;
++	timer60hz = 16128000 / 2 / 60;
++	nExtraCycles[0] = nExtraCycles[1] = 0;
++	gear.state = gear.last_state = 0;
++
++	memset(SpriteBitmap, 0xff, 288 * 224 * sizeof(UINT16));
++	DrvRecalc = 1;
++
++	return 0;
++}
++
++static INT32 MemIndex()
++{
++	UINT8 *Next; Next = AllMem;
++
++	DrvMainROM		= Next; Next += 0x0100000;
++	DrvMCUROM		= Next; Next += 0x0004000;
++	DrvMCUData		= Next; Next += 0x0080000;
++
++	DrvGfxROM[0]	= Next; Next += 0x0800000;
++	DrvGfxROM[1]	= Next; Next += 0x0400000;
++	DrvGfxROM[2]	= Next; Next += 0x0080000;
++	DrvGfxROM[3]	= Next; Next += 0x0200000;
++	DrvGfxROM[4]	= Next; Next += 0x0080000;
++
++	DrvSndROM		= Next; Next += 0x0400000;
++
++	DrvNVRAM		= Next; Next += 0x0002000;
++
++	DrvPalette		= (UINT32*)Next; Next += 0x3000 * sizeof(UINT32);
++	SpriteBitmap	= (UINT16*)Next; Next += 288 * 224 * sizeof(UINT16);
++	DrvTileOpaque[0] = Next; Next += 0x0010000;
++	DrvTileOpaque[1] = Next; Next += 0x0004000;
++
++	AllRam			= Next;
++
++	DrvWorkRAM		= Next; Next += 0x0100000;
++	DrvShareRAM		= Next; Next += 0x0008000;
++	DrvCommRAM		= Next; Next += 0x0004000;
++	DrvPalRAM		= Next; Next += 0x0008000;
++	DrvC123RAM		= Next; Next += 0x0010000;
++	DrvC123Ctrl		= Next; Next += 0x0001000;
++	DrvRozRAM		= Next; Next += 0x0020000;
++	DrvRozCtrl		= Next; Next += 0x0001000;
++	DrvSprRAM		= Next; Next += 0x0020000;
++	DrvSprBank		= Next; Next += 0x0001000;
++	DrvUnkRegs		= Next; Next += 0x0001000;
++	DrvPalRegs		= (UINT16*)Next; Next += 0x0008 * sizeof(UINT16);
++
++	RamEnd			= Next;
++	MemEnd			= Next;
++
++	return 0;
++}
++
++static INT32 DrvLoadRoms()
++{
++	char* pRomName;
++	struct BurnRomInfo ri;
++	UINT8 *gLoad[5] = { DrvGfxROM[0], DrvGfxROM[1], DrvGfxROM[2], DrvGfxROM[3], DrvGfxROM[4] };
++
++	for (INT32 i = 0; !BurnDrvGetRomName(&pRomName, i, 0); i++) {
++		BurnDrvGetRomInfo(&ri, i);
++		INT32 n = ri.nType & 0xf;
++
++		if (ri.nType & BRF_GRA) {
++			if (n == 1) {	// pairs of 16-bit roms
++				if (BurnLoadRomExt(gLoad[0] + 0, i + 0, 4, LD_GROUP(2))) return 1;
++				if (BurnLoadRomExt(gLoad[0] + 2, i + 1, 4, LD_GROUP(2))) return 1;
++				gLoad[0] += ri.nLen * 2;
++				i++;
++			} else {
++				if (BurnLoadRom(gLoad[n - 1], i, 1)) return 1;
++				gLoad[n - 1] += ri.nLen;
++			}
++			continue;
++		}
++
++		if (ri.nType & BRF_SND) {
++			if (BurnLoadRom(DrvSndROM, i, 1)) return 1;
++			continue;
++		}
++
++		if (ri.nType & BRF_PRG) {
++			if (n == 1) {
++				if (BurnLoadRomExt(DrvMainROM + 0, i + 0, 4, LD_GROUP(2))) return 1;
++				if (BurnLoadRomExt(DrvMainROM + 2, i + 1, 4, LD_GROUP(2))) return 1;
++				i++;
++			} else {
++				UINT8 *dst = (n == 2) ? DrvMCUROM : (n == 3) ? DrvMCUData : DrvNVRAM;
++				if (BurnLoadRom(dst, i, 1)) return 1;
++			}
++			continue;
++		}
++	}
++
++	// which tiles need their mask looked at
++	for (INT32 t = 0; t < 2; t++) {
++		INT32 size = t ? 32 : 8;
++		UINT8 *msk = DrvGfxROM[t ? 4 : 2];
++		for (INT32 i = 0; i < 0x80000 / size; i++, msk += size) {
++			INT32 any = 0, all = 0xff;
++			for (INT32 j = 0; j < size; j++) { any |= msk[j]; all &= msk[j]; }
++			DrvTileOpaque[t][i] = (all == 0xff) ? 2 : (any ? 1 : 0);
++		}
++	}
++
++	return 0;
++}
++
++// While it waits for the next frame the game turns its random number generator and pokes the C75's
++// ram, most of the i960's time. It runs from a copy in ram, at the rom's address. The code is the same in all sets, not the addresses
++static UINT32 idle_seed, idle_flag;
++
++static INT32 idle_turns(UINT32 *regs, INT32 turns)
++{
++	if (main_bank || *(UINT32*)(DrvWorkRAM + idle_flag)) return 0;
++
++	UINT32 *seed = (UINT32*)(DrvWorkRAM + idle_seed);
++	UINT32 x = BURN_ENDIAN_SWAP_INT32(*seed);
++	while (turns--) x = (x * 5 + 1) & 0x7fffffff;
++	*seed = BURN_ENDIAN_SWAP_INT32(x);
++	regs[0x10] = x;
++
++	return 1;
++}
++
++static void find_idle_loop()
++{
++	const UINT32 *rom = (UINT32*)DrvMainROM;
++	#define OP(n) BURN_ENDIAN_SWAP_INT32(p[n])
++
++	for (UINT32 i = 0; i < 0x100000 / 4 - 16; i++) {
++		const UINT32 *p = rom + i;
++		// stob r3, 3028a001 / bal random / ld flag, g1 / cmpibe 0, g1, (back)
++		if (OP(0) != 0x82183000 || OP(1) != 0x3028a001 || (OP(2) >> 24) != 0x0b || OP(3) != 0x90883000 || OP(5) != 0x3a047fec) continue;
++
++		UINT32 flag = OP(4);
++		UINT32 sub = i + 2 + ((INT32)(OP(2) << 8) >> 10);
++		if (sub >= 0x100000 / 4 - 16) continue;
++		p = rom + sub;
++		if (OP(0) != 0x5ce8161e || OP(1) != 0x5cf01e00 || OP(2) != 0x90803000 || OP(4) != 0x8c841d10 || OP(5) != 0x59840801 ||
++			OP(6) != 0x58840e1f || OP(7) != 0x92803000 || OP(8) != OP(3) || OP(9) != 0x84075000) continue;
++
++		idle_flag = flag;
++		idle_seed = OP(3);
++		if ((idle_flag | idle_seed) & 3 || idle_flag >= 0x100000 || idle_seed >= 0x100000) continue;
++
++		i960SetIdleLoop(i * 4, idle_turns);
++		return;
++	}
++	#undef OP
++}
++
++static INT32 DrvInit()
++{
++	BurnSetRefreshRate(59.659091);
++
++	BurnAllocMemIndex();
++
++	if (DrvLoadRoms()) return 1;
++
++	i960Init();
++	i960Open(0);
++	i960MapMemory(DrvNVRAM,			0x30000000, 0x30001fff, MAP_READ | MAP_WRITE);
++	i960MapMemory(DrvSprBank,		0x30100000, 0x30100fff, MAP_READ | MAP_WRITE);
++	i960MapMemory(DrvShareRAM,		0x30284000, 0x3028bfff, MAP_READ | MAP_WRITE);
++	i960MapMemory(DrvCommRAM,		0x30300000, 0x30303fff, MAP_READ | MAP_WRITE);
++	i960MapMemory(DrvPalRAM,		0x30400000, 0x30407fff, MAP_READ);
++	i960MapMemory(DrvC123RAM,		0x30800000, 0x3080ffff, MAP_READ | MAP_WRITE);
++	i960MapMemory(DrvC123Ctrl,		0x30a00000, 0x30a00fff, MAP_READ | MAP_WRITE);
++	i960MapMemory(DrvRozRAM,		0x30c00000, 0x30c1ffff, MAP_READ | MAP_WRITE);
++	i960MapMemory(DrvRozCtrl,		0x30d00000, 0x30d00fff, MAP_READ | MAP_WRITE);
++	i960MapMemory(DrvSprRAM,		0x30e00000, 0x30e1ffff, MAP_READ | MAP_WRITE);
++	i960MapMemory(NULL,				0x30e10000, 0x30e11fff, MAP_WRITE);	// mirrored to page 0
++	i960MapMemory(NULL,				0x30e14000, 0x30e14fff, MAP_WRITE);
++	i960MapMemory(DrvUnkRegs,		0x30f00000, 0x30f00fff, MAP_READ | MAP_WRITE);
++	i960SetBurst(0x30380000, 0x30380fff, 1);
++	i960SetBurst(0x40000000, 0x40000fff, 1);
++	i960SetReadByteHandler(main_read_byte);
++	i960SetReadWordHandler(main_read_word);
++	i960SetReadDwordHandler(main_read_dword);
++	i960SetWriteByteHandler(main_write_byte);
++	i960SetWriteWordHandler(main_write_word);
++	i960SetWriteDwordHandler(main_write_dword);
++	find_idle_loop();
++	i960Close();
++
++	M377Init(0, M37702);
++	M377Open(0);
++	M377MapMemory(DrvShareRAM,	0x004000, 0x00bfff, MAP_ROM);
++	M377MapMemory(DrvMCUROM,	0x00c000, 0x00ffff, MAP_ROM);
++	M377MapMemory(DrvMCUData,	0x200000, 0x27ffff, MAP_ROM);
++	M377SetWritePortHandler(mcu_write_port);
++	M377SetReadPortHandler(mcu_read_port);
++	M377SetWriteByteHandler(mcu_write_byte);
++	M377SetWriteWordHandler(mcu_write_word);
++	M377SetReadByteHandler(mcu_read_byte);
++	M377SetReadWordHandler(mcu_read_word);
++	M377SetIdleLoop(0xc0f1);
++	M377Close();
++
++	c352_init(48384000 / 2, 288, DrvSndROM, 0x400000, 0);
++	c352_set_sync(M377TotalCycles, 16128000 / 2);
++
++	GenericTilesInit();
++
++	DrvDoReset(1);
++
++	return 0;
++}
++
++static INT32 DrvExit()
++{
++	GenericTilesExit();
++
++	i960SetIdleLoop(0, NULL);
++	i960Exit();
++	M377Exit();
++	c352_exit();
++
++	BurnFreeMemIndex();
++
++	return 0;
++}
++
++// ---------------------------------------------------------------------------
++// video. Like the real board (and MAME) the screen is drawn in slices, up to each raster interrupt
++
++struct fl_clip { INT32 x0, x1, y0, y1; };
++
++static inline INT32 rd16(const UINT16 *p) { return BURN_ENDIAN_SWAP_INT16(*p); }
++
++struct fl_roz {
++	UINT32 left, top, size, wrap_y;
++	INT32 startx, starty;
++	INT32 incxx, incxy, incyx, incyy;
++	INT32 analog_y;
++	INT32 color, priority, wrap;
++};
++
++static void roz_unpack(const UINT16 *source, fl_roz &p, INT32 scanline)
++{
++	const INT32 xoffset = 36, yoffset = 3;
++	INT32 inc[4];
++
++	INT32 temp = rd16(source + 1);
++	p.wrap = (~temp >> 11) & 1;
++	p.size = 512 << ((temp & 0x0300) >> 8);
++	p.color = (temp & 7) * 256;		// 3 bits on this board
++	p.priority = (temp & 0x00f0) >> 4;
++	p.left = p.top = 0;
++	p.wrap_y = 0x1000;
++
++	if (scanline) {
++		// 16-bit increments, and word 0 has the height of the map ring (Speed Racer: 192 rows)
++		if ((rd16(source) >> 3) == 0xc00) p.wrap_y = 0xc00;
++		for (INT32 i = 0; i < 4; i++) inc[i] = (INT16)rd16(source + 2 + i);
++	} else {
++		p.left = (rd16(source + 2) & 0x7000) >> 3;
++		p.top  = (rd16(source + 3) & 0x7000) >> 3;
++		for (INT32 i = 0; i < 4; i++) {
++			temp = rd16(source + 2 + i);
++			if (temp & 0x8000) temp |= 0xf000; else temp &= 0x0fff;
++			inc[i] = (INT16)temp;
++		}
++	}
++
++	INT32 startx = (INT16)rd16(source + 6) * 16 + xoffset * inc[0] + yoffset * inc[2];
++	INT32 starty = (INT16)rd16(source + 7) * 16 + xoffset * inc[1] + yoffset * inc[3];
++
++	p.startx = (UINT32)startx << 8;
++	p.starty = (UINT32)starty << 8;
++	p.incxx = inc[0] * 256;
++	p.incxy = inc[1] * 256;
++	p.incyx = inc[2] * 256;
++	p.incyy = inc[3] * 256;
++	p.analog_y = xoffset * p.incxy + yoffset * p.incyy;
++}
++
++static void roz_draw(const fl_clip &clip, const fl_roz &p, INT32 pri, INT32 scanline)
++{
++	const UINT16 *ram = (UINT16*)DrvRozRAM;
++	const UINT32 size_mask = p.size - 1;
++	const UINT16 color = 0x1800 + p.color;
++
++	UINT32 startx = p.startx + clip.x0 * p.incxx;
++	UINT32 starty = p.starty + clip.x0 * p.incxy;
++	if (!scanline) {	// (a scanline's record is already that line's origin)
++		startx += clip.y0 * p.incyx;
++		starty += clip.y0 * p.incyy;
++	}
++
++	for (INT32 y = clip.y0; y <= clip.y1; y++, startx += p.incyx, starty += p.incyy)
++	{
++		UINT16 *dst = pTransDraw + y * nScreenWidth;
++		UINT8 *prio = pPrioDraw + y * nScreenWidth;
++		UINT32 cx = startx, cy = starty;
++		UINT32 last = ~0;
++		const UINT8 *gfx = NULL, *msk = NULL;
++		INT32 opaque = 0;
++
++		for (INT32 x = clip.x0; x <= clip.x1; x++, cx += p.incxx, cy += p.incxy)
++		{
++			UINT32 xpos = (cx >> 16) & 0xfff;
++			UINT32 ypos = (cy >> 16) & 0xfff;
++
++			if (!p.wrap) {
++				// a window on the whole map
++				if (((xpos - p.left) & 0xfff) >= p.size || ((ypos - p.top) & 0xfff) >= p.size) continue;
++			} else if (!scanline) {
++				xpos = ((xpos & size_mask) + p.left) & 0xfff;
++				ypos = ((ypos & size_mask) + p.top) & 0xfff;
++			} else if (p.wrap_y < 0x1000) {
++				ypos = ((cy - p.analog_y) >> 16) & 0xfff;
++				ypos = (ypos % p.wrap_y + (p.analog_y >> 16)) & 0xfff;
++			}
++
++			UINT32 cell = ((ypos >> 4) << 8) | (xpos >> 4);
++			if (cell != last) {
++				last = cell;
++				INT32 code = rd16(ram + (((cell & 0x80) << 8) | ((cell >> 8) << 7) | (cell & 0x7f))) & 0x3fff;
++				gfx = DrvGfxROM[3] + (code & ROZ_TILE_MASK) * 0x100;
++				msk = DrvGfxROM[4] + code * 0x20;
++				opaque = DrvTileOpaque[1][code];
++			}
++
++			if (opaque == 0) continue;
++
++			ypos &= 15;
++			xpos &= 15;
++			if (opaque == 1 && !(msk[ypos * 2 + (xpos >> 3)] & (0x80 >> (xpos & 7)))) continue;
++
++			dst[x] = gfx[ypos * 16 + xpos] + color;
++			prio[x] = pri;
++		}
++	}
++}
++
++static void roz_layer(const fl_clip &clip, INT32 pri)
++{
++	const UINT16 *ctrl = (UINT16*)DrvRozCtrl;
++	const INT32 scanline_mode = (rd16(ctrl) == 0x8000);
++	fl_roz p;
++
++	for (INT32 which = 1; which >= 0; which--)
++	{
++		const UINT16 *source = ctrl + which * 8;
++		if (rd16(source + 1) & 0x8000) continue;
++
++		if (which == 0 && scanline_mode) {
++			for (INT32 line = clip.y0; line <= clip.y1; line++) {
++				const UINT16 *src = (UINT16*)(DrvRozRAM + 0xe080 + (line >> 3) * 0x100 + (line & 7) * 0x10);
++				INT32 attr = rd16(src + 1);
++
++				// Final Lap R leaves the bottom line out of its road, which a monitor hides: repeat the one above
++				if (line == 223 && (attr & 0x8000)) {
++					src -= 8;
++					attr = rd16(src + 1);
++				}
++
++				if ((attr & 0x8000) || ((attr >> 4) & 0xf) != pri) continue;
++
++				fl_clip c = clip;
++				c.y0 = c.y1 = line;
++				roz_unpack(src, p, 1);
++				roz_draw(c, p, pri, 1);
++			}
++		} else {
++			if (((rd16(source + 1) >> 4) & 0xf) != pri) continue;
++			roz_unpack(source, p, 0);
++			roz_draw(clip, p, pri, 0);
++		}
++	}
++}
++
++static void c123_draw(const fl_clip &clip, INT32 layer, INT32 pri)
++{
++	static const INT32 x_offsets[6] = { 44+4, 44+2, 44+1, 44+0, 0, 0 };
++	static const INT32 ram_offsets[6] = { 0, 0x2000, 0x4000, 0x6000, 0x8010, 0x8810 };
++
++	const UINT16 *ctrl = (UINT16*)DrvC123Ctrl;
++	const UINT16 *ram = (UINT16*)(DrvC123RAM + ram_offsets[layer]);
++
++	const INT32 cols = (layer < 4) ? 64 : 36;
++	const INT32 rows = (layer < 4) ? 64 : 28;
++	const UINT16 color = ((rd16(ctrl + 0x18 + layer) & 7) << 8) + 0x1000;
++
++	INT32 scrollx = 0, scrolly = 0;
++	if (layer < 4) {
++		scrollx = (rd16(ctrl + 1 + layer * 4) + x_offsets[layer]) & 0x1ff;
++		scrolly = (rd16(ctrl + 3 + layer * 4) + 24) & 0x1ff;
++	}
++
++	for (INT32 y = clip.y0; y <= clip.y1; y++)
++	{
++		INT32 sy = (layer < 4) ? ((scrolly + y) & 0x1ff) : y;
++		if ((sy >> 3) >= rows) continue;
++
++		const UINT16 *row = ram + (sy >> 3) * cols;
++		UINT16 *dst = pTransDraw + y * nScreenWidth;
++		UINT8 *prio = pPrioDraw + y * nScreenWidth;
++
++		for (INT32 x = clip.x0; x <= clip.x1; )
++		{
++			INT32 sx = (layer < 4) ? ((scrollx + x) & 0x1ff) : x;
++			INT32 px = sx & 7;
++			INT32 n = 8 - px;
++			if (n > clip.x1 + 1 - x) n = clip.x1 + 1 - x;
++
++			INT32 code = rd16(row + (sx >> 3));
++			INT32 opaque = DrvTileOpaque[0][code];
++
++			if (opaque) {
++				const UINT8 *gfx = DrvGfxROM[1] + (code & CHR_TILE_MASK) * 64 + (sy & 7) * 8 + px;
++				INT32 msk = (opaque == 2) ? 0xff : ((DrvGfxROM[2][code * 8 + (sy & 7)] << px) & 0xff);
++
++				if (msk == 0xff) {
++					for (INT32 i = 0; i < n; i++) dst[x + i] = gfx[i] + color;
++					memset(prio + x, pri, n);
++				} else if (msk) {
++					for (INT32 i = 0; i < n; i++, msk <<= 1) {
++						if (msk & 0x80) {
++							dst[x + i] = gfx[i] + color;
++							prio[x + i] = pri;
++						}
++					}
++				}
++			}
++
++			x += n;
++		}
++	}
++}
++
++static void sprite_tile(const fl_clip &clip, INT32 code, UINT16 color, INT32 flipx, INT32 flipy, INT32 sx, INT32 sy, INT32 zoomx, INT32 zoomy)
++{
++	INT32 w = (zoomx * 16 + 0x8000) >> 16;
++	INT32 h = (zoomy * 16 + 0x8000) >> 16;
++	if (w <= 0 || h <= 0) return;
++
++	INT32 ex = sx + w, ey = sy + h;
++	if (sx > clip.x1 || sy > clip.y1 || ex <= clip.x0 || ey <= clip.y0) return;
++
++	INT32 dx = (16 << 16) / w;
++	INT32 dy = (16 << 16) / h;
++	INT32 x_base = 0, y_index = 0;
++
++	if (flipx) { x_base = (w - 1) * dx; dx = -dx; }
++	if (flipy) { y_index = (h - 1) * dy; dy = -dy; }
++
++	if (sx < clip.x0) { x_base += (clip.x0 - sx) * dx; sx = clip.x0; }
++	if (sy < clip.y0) { y_index += (clip.y0 - sy) * dy; sy = clip.y0; }
++	if (ex > clip.x1 + 1) ex = clip.x1 + 1;
++	if (ey > clip.y1 + 1) ey = clip.y1 + 1;
++
++	const UINT8 *gfx = DrvGfxROM[0] + (code & SPR_TILE_MASK) * 0x100;
++
++	for (INT32 y = sy; y < ey; y++, y_index += dy)
++	{
++		const UINT8 *src = gfx + (y_index >> 16) * 16;
++		UINT16 *dst = SpriteBitmap + y * nScreenWidth;
++		INT32 x_index = x_base;
++
++		for (INT32 x = sx; x < ex; x++, x_index += dx)
++		{
++			INT32 c = src[x_index >> 16];
++			if (c != 0xff) dst[x] = c | color;
++		}
++	}
++}
++
++static void sprite_draw(const UINT16 *attr)
++{
++	const UINT16 *ram = (UINT16*)DrvSprRAM;
++	const UINT32 bank = BURN_ENDIAN_SWAP_INT32(*(UINT32*)DrvSprBank);
++
++	INT32 palette	= rd16(attr + 6);
++	INT32 hsize		= rd16(attr + 4);
++	INT32 vsize		= rd16(attr + 5);
++	INT32 flipx		= hsize & 0x8000;
++	INT32 flipy		= vsize & 0x8000;
++	hsize &= 0x3ff;
++	vsize &= 0x3ff;
++	if (hsize == 0 || vsize == 0) return;
++
++	const UINT16 *win = ram + 0x2400/2 + ((palette >> 8) & 0xf) * 4;
++	fl_clip clip;
++	clip.x0 = (INT16)rd16(win + 0);
++	clip.x1 = (INT16)rd16(win + 1);
++	clip.y0 = (INT16)rd16(win + 2);
++	clip.y1 = (INT16)rd16(win + 3);
++	if (clip.x0 < 0) clip.x0 = 0;
++	if (clip.y0 < 0) clip.y0 = 0;
++	if (clip.x1 > nScreenWidth - 1) clip.x1 = nScreenWidth - 1;
++	if (clip.y1 > nScreenHeight - 1) clip.y1 = nScreenHeight - 1;
++	if (clip.x0 > clip.x1 || clip.y0 > clip.y1) return;
++
++	const UINT16 *format = ram + 0x4000/2 + (rd16(attr + 0) & 0x7ff) * 4;
++	INT32 offset	= rd16(attr + 1);
++	INT32 hpos		= ((rd16(attr + 2) & 0x7ff) ^ 0x400) - 0x400;
++	INT32 vpos		= ((rd16(attr + 3) & 0x7ff) ^ 0x400) - 0x400;
++	INT32 tile_index = rd16(format + 0);
++	INT32 cols		= (rd16(format + 1) >> 4) & 0xf;
++	INT32 rows		= rd16(format + 1) & 0xf;
++	INT32 dx		= rd16(format + 2) & 0x1ff;
++	INT32 dy		= rd16(format + 3) & 0x1ff;
++	if (cols == 0) cols = 0x10;
++	if (rows == 0) rows = 0x10;
++
++	UINT32 zoomx = (hsize << 16) / (cols * 16);
++	UINT32 zoomy = (vsize << 16) / (rows * 16);
++	INT32 ox = ((dx & 0xff) * zoomx + 0x8000) >> 16;
++	INT32 oy = ((dy & 0xff) * zoomy + 0x8000) >> 16;
++	if (dx & 0x100) ox = -ox;
++	if (dy & 0x100) oy = -oy;
++	hpos += flipx ? ox : -ox;
++	vpos += flipy ? oy : -oy;
++
++	const UINT16 color = ((palette & 0xf0) << 8) | ((palette & 0xf) << 8);
++
++	UINT32 src_h = rows * 16, scr_h = vsize;
++	INT32 sy = vpos;
++	for (INT32 row = 0; row < rows; row++)
++	{
++		INT32 th = 16 * scr_h / src_h;
++		zoomy = (scr_h << 16) / src_h;
++		if (flipy) sy -= th;
++
++		UINT32 src_w = cols * 16, scr_w = hsize;
++		INT32 sx = hpos;
++		for (INT32 col = 0; col < cols; col++)
++		{
++			INT32 tw = 16 * scr_w / src_w;
++			zoomx = (scr_w << 16) / src_w;
++			if (flipx) sx -= tw;
++
++			INT32 tile = (tile_index < 0xc000) ? rd16(ram + 0x8000/2 + tile_index) : 0x8000;
++			tile_index++;
++			if (!(tile & 0x8000)) {
++				if (tile & 0x2000) tile = (bank << 13) | (tile & 0x1fff);
++				sprite_tile(clip, tile + offset, color, flipx, flipy, sx, sy, zoomx, zoomy);
++			}
++
++			if (!flipx) sx += tw;
++			scr_w -= tw;
++			src_w -= 16;
++		}
++
++		if (!flipy) sy += th;
++		scr_h -= th;
++		src_h -= 16;
++	}
++}
++
++// at vblank, shown in the next frame
++static void sprites_render()
++{
++	const UINT16 *ram = (UINT16*)DrvSprRAM;
++
++	memset(SpriteBitmap, 0xff, nScreenWidth * nScreenHeight * sizeof(UINT16));
++
++	for (INT32 i = 0; i < 256; i++) {
++		INT32 which = rd16(ram + 0x2000/2 + i);
++		sprite_draw(ram + (which & 0xff) * 8);
++		if (which & 0x100) break;
++	}
++}
++
++static void sprites_mix(const fl_clip &clip)
++{
++	for (INT32 y = clip.y0; y <= clip.y1; y++)
++	{
++		const UINT16 *src = SpriteBitmap + y * nScreenWidth;
++		UINT16 *dst = pTransDraw + y * nScreenWidth;
++		const UINT8 *prio = pPrioDraw + y * nScreenWidth;
++
++		for (INT32 x = clip.x0; x <= clip.x1; x++)
++		{
++			INT32 c = src[x];
++			if (c == 0xffff || (c >> 12) < prio[x]) continue;
++
++			c &= 0xfff;
++			if (c == 0xffe) dst[x] |= 0x800;	// shadow
++			else dst[x] = c;
++		}
++	}
++}
++
++static void draw_slice(INT32 y0, INT32 y1)
++{
++	if (y0 > y1) return;
++
++	const UINT16 *ctrl = (UINT16*)DrvC123Ctrl;
++
++	for (INT32 i = y0 * nScreenWidth; i < (y1 + 1) * nScreenWidth; i++) pTransDraw[i] = PAL_BLACK;
++	memset(pPrioDraw + y0 * nScreenWidth, 0, (y1 + 1 - y0) * nScreenWidth);
++
++	fl_clip clip;
++	clip.x0 = (INT32)DrvPalRegs[0] - 0x4b;
++	clip.x1 = (INT32)DrvPalRegs[1] - 0x4b - 1;
++	clip.y0 = (INT32)DrvPalRegs[2] - 0x21;
++	clip.y1 = (INT32)DrvPalRegs[3] - 0x21 - 1;
++	if (clip.x0 < 2) clip.x0 = 0;	// (as on NB-1, it cuts the first column)
++	if (clip.x1 > nScreenWidth - 1) clip.x1 = nScreenWidth - 1;
++	if (clip.y0 < y0) clip.y0 = y0;
++	if (clip.y1 > y1) clip.y1 = y1;
++	if (clip.x0 > clip.x1 || clip.y0 > clip.y1) return;
++
++	for (INT32 pri = 0; pri < 16; pri++)
++	{
++		if (nBurnLayer & 1) roz_layer(clip, pri);
++
++		if ((pri & 1) == 0 && (nBurnLayer & 2)) {
++			for (INT32 i = 0; i < 6; i++) {
++				if ((rd16(ctrl + 0x10 + i) & 0xf) == (pri >> 1)) c123_draw(clip, i, pri);	// (bit 3 is disable)
++			}
++		}
++	}
++
++	if (nSpriteEnable & 1) sprites_mix(clip);
++}
++
++static void draw_to(INT32 line)		// up to and including line
++{
++	if (line > nScreenHeight - 1) line = nScreenHeight - 1;
++	if (pBurnDraw) draw_slice(next_line, line);
++	if (line + 1 > next_line) next_line = line + 1;
++}
++
++static void palette_recalc()
++{
++	if (DrvRecalc) {
++		for (INT32 i = 0; i < 0x2000; i++) palette_update(i);
++		for (INT32 i = 0x2000; i < 0x3000; i++) DrvPalette[i] = BurnHighCol(0, 0, 0, 0);
++		DrvRecalc = 0;
++	}
++}
++
++static INT32 DrvDraw()
++{
++	palette_recalc();
++	draw_slice(0, nScreenHeight - 1);
++	BurnTransferCopy(DrvPalette);
++
++	return 0;
++}
++
++static void make_inputs()
++{
++	DrvMisc = 0xbf | (DrvDips[0] & 0x40);
++	if (DrvJoy1[0] || DrvJoy1[1]) DrvMisc &= ~0x20;
++	if (DrvJoy1[3]) DrvMisc &= ~0x80;
++
++	gear.Toggle(DrvJoy1[2]);
++	DrvIn1 = 0xff;
++	if (DrvJoy1[2]) DrvIn1 &= ~0x10;
++
++	nWheel = ProcessAnalog(Analog[0], 0, 0, 0x00, 0xff);
++	nAccel = ProcessAnalog(Analog[1], 0, INPUT_DEADZONE | INPUT_LINEAR | INPUT_MIGHTBEDIGITAL, 0x00, 0xff);
++	nBrake = ProcessAnalog(Analog[2], 0, INPUT_DEADZONE | INPUT_LINEAR | INPUT_MIGHTBEDIGITAL, 0x00, 0xff);
++
++	UINT8 pedal = ProcessAnalog(Analog[3], 0, INPUT_DEADZONE | INPUT_LINEAR, 0x00, 0xff);
++	if (Analog[3] < 0 && pedal > nAccel) nAccel = pedal;
++	if (Analog[3] > 0 && pedal > nBrake) nBrake = pedal;
++
++	if (DrvJoy1[1]) nAccel = 0xff;
++}
++
++static INT32 DrvFrame()
++{
++	if (DrvReset) {
++		DrvDoReset(1);
++	}
++
++	i960NewFrame();
++	M377NewFrame();
++
++	make_inputs();
++	palette_recalc();
++
++	const INT32 mult = 4;
++	const INT32 nInterleave = 264 * mult;
++	INT32 nCyclesTotal[2] = { (INT32)(20000000 / 59.659091), (INT32)(16128000 / 2 / 59.659091) };
++	INT32 nCyclesDone[2] = { nExtraCycles[0], 0 };
++
++	i960Open(0);
++	M377Open(0);
++	M377Idle(nExtraCycles[1]);	// since we use CPU_RUN_SYNCINT
++
++	next_line = 0;
++
++	for (INT32 i = 0; i < nInterleave; i++)
++	{
++		if ((i & (mult - 1)) == 0) {
++			INT32 line = i / mult;
++
++			if (line == (INT32)DrvPalRegs[5] - (32 + 1)) {
++				draw_to(line);
++				i960SetIRQLine(1, CPU_IRQSTATUS_ACK);
++			}
++
++			if (line == 224) {
++				draw_to(223);
++				if (pBurnDraw) BurnTransferCopy(DrvPalette);
++				sprites_render();
++				i960SetIRQLine(2, CPU_IRQSTATUS_ACK);
++			}
++
++			if (line == 226) i960SetIRQLine(0, CPU_IRQSTATUS_ACK);	// network
++		}
++
++		CPU_RUN(0, i960);
++
++		INT32 cyc = M377TotalCycles();
++		CPU_RUN_SYNCINT(1, M377);
++
++		timer60hz -= M377TotalCycles() - cyc;
++		if (timer60hz < 0) {
++			timer60hz += 16128000 / 2 / 60;
++			M377SetIRQLine(M37710_LINE_IRQ0, CPU_IRQSTATUS_HOLD);
++			M377SetIRQLine(M37710_LINE_IRQ2, CPU_IRQSTATUS_HOLD);
++		}
++	}
++
++	if (pBurnSoundOut) {
++		c352_update(pBurnSoundOut, nBurnSoundLen);
++
++		// the game mixes far below the other boards' level (peaks at a tenth of full scale)
++		for (INT32 i = 0; i < nBurnSoundLen * 2; i++) {
++			INT32 v = pBurnSoundOut[i] * 4;
++			pBurnSoundOut[i] = (v > 32767) ? 32767 : (v < -32768) ? -32768 : v;
++		}
++	}
++
++	nExtraCycles[0] = nCyclesDone[0] - nCyclesTotal[0];
++	nExtraCycles[1] = M377TotalCycles() - nCyclesTotal[1];
++
++	M377Close();
++	i960Close();
++
++	return 0;
++}
++
++static INT32 DrvScan(INT32 nAction, INT32 *pnMin)
++{
++	struct BurnArea ba;
++
++	if (pnMin) {
++		*pnMin = 0x029702;
++	}
++
++	if (nAction & ACB_MEMORY_RAM) {
++		memset(&ba, 0, sizeof(ba));
++		ba.Data	  = AllRam;
++		ba.nLen	  = RamEnd - AllRam;
++		ba.szName = "All Ram";
++		BurnAcb(&ba);
++	}
++
++	if (nAction & ACB_NVRAM) {
++		memset(&ba, 0, sizeof(ba));
++		ba.Data		= DrvNVRAM;
++		ba.nLen		= 0x02000;
++		ba.szName	= "NV RAM";
++		BurnAcb(&ba);
++	}
++
++	if (nAction & ACB_DRIVER_DATA) {
++		i960Scan(nAction);
++		M377Scan(nAction);
++		c352_scan(nAction, pnMin);
++
++		SCAN_VAR(main_bank);
++		SCAN_VAR(port6_data);
++		SCAN_VAR(timer60hz);
++		SCAN_VAR(nExtraCycles);
++		gear.Scan();
++	}
++
++	if (nAction & ACB_WRITE) {
++		set_main_bank(main_bank);
++		DrvRecalc = 1;
++	}
++
++	return 0;
++}
++
++// ---------------------------------------------------------------------------
++
++static struct BurnRomInfo emptyRomDesc[] = { { "", 0, 0, 0 }, }; // for bios handling
++
++static struct BurnRomInfo namcoc75RomDesc[] = {	// (the board driver is in d_namconb1.cpp)
++	{ "c75.bin",		0x004000, 0x42f539a5, 2 | BRF_BIOS | BRF_PRG }, // C75 Internal ROM
++};
++
++#define FINALAPR_SHARED \
++	{ "flr1_spr.21l",	0x020000, 0x69bb0f5e, 3 | BRF_PRG | BRF_ESS }, /*  2 C75 Data */ \
++	\
++	{ "flr1_obj0l.ic1",	0x200000, 0x364a902c, 1 | BRF_GRA },           /*  3 C355 Sprites */ \
++	{ "flr1_obj0u.ic2",	0x200000, 0xa5c7b80e, 1 | BRF_GRA },           /*  4 */ \
++	{ "flr1_obj1l.ic3",	0x200000, 0x51fd8de7, 1 | BRF_GRA },           /*  5 */ \
++	{ "flr1_obj1u.ic4",	0x200000, 0x1737aa3c, 1 | BRF_GRA },           /*  6 */ \
++	\
++	{ "flr1_sch0.21p",	0x100000, 0x7169efca, 2 | BRF_GRA },           /*  7 C123 Tiles */ \
++	{ "flr1_sch1.20p",	0x100000, 0xaa233a02, 2 | BRF_GRA },           /*  8 */ \
++	{ "flr1_sch2.19p",	0x100000, 0x9b6b7abd, 2 | BRF_GRA },           /*  9 */ \
++	{ "flr1_sch3.18p",	0x100000, 0x50a14f54, 2 | BRF_GRA },           /* 10 */ \
++	\
++	{ "flr1_ssh.18u",	0x080000, 0xf70cb2bf, 3 | BRF_GRA },           /* 11 C123 Tile Mask */ \
++	\
++	{ "flr1_rch0.19j",	0x100000, 0xf413f50d, 4 | BRF_GRA },           /* 12 C169 Tiles */ \
++	{ "flr1_rch1.18j",	0x100000, 0x4654d519, 4 | BRF_GRA },           /* 13 */ \
++	\
++	{ "flr1_rsh.14k",	0x080000, 0x037c0983, 5 | BRF_GRA },           /* 14 C169 Tile Mask */ \
++	\
++	{ "flr1_voi.23s",	0x200000, 0xff6077cd, 1 | BRF_SND },           /* 15 C352 Samples */ \
++	\
++	{ "finalapr.nv",	0x002000, 0xd51d65fe, 4 | BRF_PRG | BRF_ESS }, /* 16 Default NVRAM */
++
++// Final Lap R (Rev. B)
++
++static struct BurnRomInfo finalaprRomDesc[] = {
++	{ "flr2_mp_eb.19a",	0x080000, 0x8bfe615f, 1 | BRF_PRG | BRF_ESS }, //  0 i960 Code
++	{ "flr2_mp_ob.18a",	0x080000, 0x91c14e4f, 1 | BRF_PRG | BRF_ESS }, //  1
++	FINALAPR_SHARED
++};
++
++STDROMPICKEXT(finalapr, finalapr, namcoc75)
++STD_ROM_FN(finalapr)
++
++struct BurnDriver BurnDrvFinalapr = {
++	"finalapr", NULL, "namcoc75", NULL, "1994",
++	"Final Lap R (Rev. B)\0", NULL, "Namco", "System FL",
++	NULL, NULL, NULL, NULL,
++	BDF_GAME_WORKING, 1, HARDWARE_MISC_POST90S, GBF_RACING, 0,
++	NULL, finalaprRomInfo, finalaprRomName, NULL, NULL, NULL, NULL, FinalaprInputInfo, FinalaprDIPInfo,
++	DrvInit, DrvExit, DrvFrame, DrvDraw, DrvScan, &DrvRecalc, 0x2000,
++	288, 224, 4, 3
++};
++
++
++// Final Lap R
++
++static struct BurnRomInfo finalapr1RomDesc[] = {
++	{ "flr2_mp_e.19a",	0x080000, 0xcc8961ae, 1 | BRF_PRG | BRF_ESS }, //  0 i960 Code
++	{ "flr2_mp_o.18a",	0x080000, 0x8118f465, 1 | BRF_PRG | BRF_ESS }, //  1
++	FINALAPR_SHARED
++};
++
++STDROMPICKEXT(finalapr1, finalapr1, namcoc75)
++STD_ROM_FN(finalapr1)
++
++struct BurnDriver BurnDrvFinalapr1 = {
++	"finalapr1", "finalapr", "namcoc75", NULL, "1994",
++	"Final Lap R\0", NULL, "Namco", "System FL",
++	NULL, NULL, NULL, NULL,
++	BDF_GAME_WORKING | BDF_CLONE, 1, HARDWARE_MISC_POST90S, GBF_RACING, 0,
++	NULL, finalapr1RomInfo, finalapr1RomName, NULL, NULL, NULL, NULL, FinalaprInputInfo, FinalaprDIPInfo,
++	DrvInit, DrvExit, DrvFrame, DrvDraw, DrvScan, &DrvRecalc, 0x2000,
++	288, 224, 4, 3
++};
++
++
++// Final Lap R (Japan Rev. C)
++
++static struct BurnRomInfo finalaprjRomDesc[] = {
++	{ "flr1_mp_ec.19a",	0x080000, 0x52735494, 1 | BRF_PRG | BRF_ESS }, //  0 i960 Code
++	{ "flr1_mp_oc.18a",	0x080000, 0xb11fe577, 1 | BRF_PRG | BRF_ESS }, //  1
++	FINALAPR_SHARED
++};
++
++STDROMPICKEXT(finalaprj, finalaprj, namcoc75)
++STD_ROM_FN(finalaprj)
++
++struct BurnDriver BurnDrvFinalaprj = {
++	"finalaprj", "finalapr", "namcoc75", NULL, "1994",
++	"Final Lap R (Japan Rev. C)\0", NULL, "Namco", "System FL",
++	NULL, NULL, NULL, NULL,
++	BDF_GAME_WORKING | BDF_CLONE, 1, HARDWARE_MISC_POST90S, GBF_RACING, 0,
++	NULL, finalaprjRomInfo, finalaprjRomName, NULL, NULL, NULL, NULL, FinalaprInputInfo, FinalaprDIPInfo,
++	DrvInit, DrvExit, DrvFrame, DrvDraw, DrvScan, &DrvRecalc, 0x2000,
++	288, 224, 4, 3
++};
++
++
++// Final Lap R (Japan Rev. B)
++
++static struct BurnRomInfo finalaprj1RomDesc[] = {
++	{ "flr1_mp_eb.19a",	0x080000, 0x1a77bcc0, 1 | BRF_PRG | BRF_ESS }, //  0 i960 Code
++	{ "flr1_mp_ob.18a",	0x080000, 0x5f64eb2b, 1 | BRF_PRG | BRF_ESS }, //  1
++	FINALAPR_SHARED
++};
++
++STDROMPICKEXT(finalaprj1, finalaprj1, namcoc75)
++STD_ROM_FN(finalaprj1)
++
++struct BurnDriver BurnDrvFinalaprj1 = {
++	"finalaprj1", "finalapr", "namcoc75", NULL, "1994",
++	"Final Lap R (Japan Rev. B)\0", NULL, "Namco", "System FL",
++	NULL, NULL, NULL, NULL,
++	BDF_GAME_WORKING | BDF_CLONE, 1, HARDWARE_MISC_POST90S, GBF_RACING, 0,
++	NULL, finalaprj1RomInfo, finalaprj1RomName, NULL, NULL, NULL, NULL, FinalaprInputInfo, FinalaprDIPInfo,
++	DrvInit, DrvExit, DrvFrame, DrvDraw, DrvScan, &DrvRecalc, 0x2000,
++	288, 224, 4, 3
++};
+diff --git a/src/burner/libretro/Makefile.namcofl b/src/burner/libretro/Makefile.namcofl
+new file mode 100644
+index 0000000..6047e08
+--- /dev/null
++++ b/src/burner/libretro/Makefile.namcofl
+@@ -0,0 +1,20 @@
++# Drivers, cpus and devices for Namco System FL (and NB-1 / NB-2, which has the C75 bios)
++SOURCES_C += $(M68K_CPU_DIR)/m68kcpu.c \
++	$(M68K_CPU_DIR)/m68kops.c
++
++SOURCES_CXX += $(FBNEO_BURN_DIR)/tiles_generic.cpp \
++	$(FBNEO_BURN_DIR)/burn_bitmap.cpp \
++	$(FBNEO_BURN_DIR)/tilemap_generic.cpp \
++	$(FBNEO_CPU_DIR)/m68000_intf.cpp \
++	$(FBNEO_CPU_DIR)/i960/i960.cpp \
++	$(FBNEO_CPU_DIR)/m377/m37710.cpp \
++	$(FBNEO_BURN_SND_DIR)/burn_ost.cpp \
++	$(FBNEO_BURN_SND_DIR)/samples.cpp \
++	$(FBNEO_BURN_SND_DIR)/c352.cpp \
++	$(FBNEO_BURN_DEVICES_DIR)/c169.cpp \
++	$(FBNEO_BURN_DEVICES_DIR)/joyprocess.cpp \
++	$(FBNEO_BURN_DRIVERS_DIR)/pst90s/d_namconb1.cpp \
++	$(FBNEO_BURN_DRIVERS_DIR)/pst90s/d_namcofl.cpp
++
++CFLAGS += -DSUBSET=\"$(SUBSET)\" -DSUPPORT_SPLIT_DRIVER -DBUILD_PST90S -DNO_ANALOG_DEADZONE
++CXXFLAGS += -DSUBSET=\"$(SUBSET)\" -DSUPPORT_SPLIT_DRIVER -DBUILD_PST90S -DNO_ANALOG_DEADZONE
+diff --git a/src/burner/libretro/jni/Android.mk b/src/burner/libretro/jni/Android.mk
+index edba6fe..8493a14 100644
+--- a/src/burner/libretro/jni/Android.mk
++++ b/src/burner/libretro/jni/Android.mk
+@@ -34,7 +34,11 @@ SOURCES_CXX :=
+ FBNEO_DEFINES :=
+ 
+ include $(LOCAL_PATH)/../Makefile.common
++ifeq ($(SUBSET),)
+ include $(LOCAL_PATH)/../Makefile.all
++else
++include $(LOCAL_PATH)/../Makefile.$(SUBSET)
++endif
+ 
+ COMMON_FLAGS := -DUSE_SPEEDHACKS -D__LIBRETRO__ -DANDROID -Wno-write-strings -DLSB_FIRST $(FBNEO_DEFINES)
+ 
+diff --git a/src/burner/libretro/retro_input.cpp b/src/burner/libretro/retro_input.cpp
+index 49f9582..81c50d3 100644
+--- a/src/burner/libretro/retro_input.cpp
++++ b/src/burner/libretro/retro_input.cpp
+@@ -2123,6 +2123,10 @@ static INT32 GameInpSpecialOne(struct GameInp* pgi, INT32 nPlayer, char* szb, ch
+ 		GameInpAnalog2RetroInpAnalog(pgi, nPlayer, RETRO_DEVICE_ID_JOYPAD_L2, RETRO_DEVICE_INDEX_ANALOG_BUTTON, description);
+ 		GameInpDigital2RetroInpKey(pgi, nPlayer, RETRO_DEVICE_ID_JOYPAD_L2, description);
+ 	}
++	// both pedals on one axis: right stick, gas is up and brake is down
++	if (strcmp("Pedals", description) == 0) {
++		GameInpAnalog2RetroInpAnalog(pgi, nPlayer, RETRO_DEVICE_ID_ANALOG_Y, RETRO_DEVICE_INDEX_ANALOG_RIGHT, description);
++	}
+ 	if (strcmp("Gear Shift", description) == 0) {
+ 		GameInpDigital2RetroInpKey(pgi, nPlayer, RETRO_DEVICE_ID_JOYPAD_R, description);
+ 	}
+@@ -3201,7 +3205,11 @@ void InputMake(void)
+ 
+ 					// -- Deadzone handling --
+ 					// Scale Deadzone to the Speed.  200 seems perfect for thumbsticks @ default speed
++#if defined NO_ANALOG_DEADZONE	// a real wheel and pedals
++					const INT32 nDeadZone = 0;
++#else
+ 					const INT32 nDeadZone = 200 * nAnalogSpeed / 256;
++#endif
+ 
+ 					nJoy = AnalogDeadZone(nJoy, nDeadZone);
+ 
+diff --git a/src/cpu/i960/i960.cpp b/src/cpu/i960/i960.cpp
+index 8eaec0d..d44ae89 100644
+--- a/src/cpu/i960/i960.cpp
++++ b/src/cpu/i960/i960.cpp
+@@ -1,5 +1,5 @@
+ // Intel 80960KA/KB, from MAME's i960 core (Farfetch'd, R. Belmont)
+-// FBNeo: single instance, direct page map for 0x00000000-0x1fffffff, handlers for the rest.
++// FBNeo: single instance, direct page map for 0x00000000-0x4fffffff, handlers for the rest.
+ // Like the real chip (80960KB manuals): float -> integer conversions round halfway values to even
+ // and clamp numbers that don't fit.
+ 
+@@ -7,6 +7,16 @@
+ #include "i960_intf.h"
+ #include <math.h>
+ 
++#if defined(__GNUC__) || defined(__clang__)
++#define I960_INLINE		static inline __attribute__((always_inline))
++#define I960_NOINLINE	static __attribute__((noinline))
++#define I960_UNLIKELY(x)	__builtin_expect(!!(x), 0)
++#else
++#define I960_INLINE		static inline
++#define I960_NOINLINE	static
++#define I960_UNLIKELY(x)	(x)
++#endif
++
+ #define I960_PFP	0
+ #define I960_SP		1
+ #define I960_RIP	2
+@@ -21,7 +31,8 @@
+ #define WORD_ALIGNED(a)		(((a) & 1) == 0)
+ 
+ #define PAGE_SHIFT	12
+-#define PAGE_COUNT	(0x20000000 >> PAGE_SHIFT)
++#define MAP_LIMIT	0x50000000
++#define PAGE_COUNT	(MAP_LIMIT >> PAGE_SHIFT)
+ 
+ static UINT8 **mem_read;
+ static UINT8 **mem_write;
+@@ -42,25 +53,46 @@ struct stall_state_t {
+ 	UINT8 iswriteop;
+ };
+ static stall_state_t m_stall_state;
+-static bool m_stalled;
+-static UINT32 m_r[0x20];
++
++// what nearly every instruction uses, together for the sake of the address calculations
++static struct {
++	UINT32 r[0x20];
++	UINT32 PC, AC, IP, PIP;
++	INT32 icount;
++	INT32 immediate_irq;
++	INT32 loop_dirty, loop_read_stable;
++	INT32 end_run;
++	UINT32 fetch_base, fetch_size;	// mapped in one piece at fetch_ptr
++	UINT8 *fetch_ptr;
++	bool stalled;
++} hot;
++#define m_r					hot.r
++#define m_PC				hot.PC
++#define m_AC				hot.AC
++#define m_IP				hot.IP
++#define m_PIP				hot.PIP
++#define m_icount			hot.icount
++#define m_immediate_irq		hot.immediate_irq
++#define m_stalled			hot.stalled
++#define loop_dirty			hot.loop_dirty
++#define loop_read_stable	hot.loop_read_stable
++#define end_run				hot.end_run
++
+ static UINT32 m_rcache[I960_RCACHE_SIZE][0x10];
+ static UINT32 m_rcache_frame_addr[I960_RCACHE_SIZE];
+ static INT32 m_rcache_pos;
+ static double m_fp[4];
+-static UINT32 m_SAT, m_PRCB, m_PC, m_AC, m_IP, m_PIP, m_ICR;
++static UINT32 m_SAT, m_PRCB, m_ICR;
+ static UINT32 m_int_tab, m_int_sp;	// read from the prcb at (re)initialization only, it may be overwritten later
+-static INT32 m_immediate_irq, m_immediate_vector, m_immediate_pri;
++static INT32 m_immediate_vector, m_immediate_pri;
+ static INT8 m_irq_line_state[4];	// 0, 1 or IRQ_HELD (asserted, not taken yet)
+ #define IRQ_HELD	2
+ 
+-static INT32 m_icount;
+ 
+ // polling loop detection: the state at a backward branch equals the one at the previous backward
+ // branch, with no write, no read through a handler, no call or interrupt in between
+-static INT32 loop_dirty;
+-static INT32 loop_read_stable;
+ static INT32 loop_armed;
++static INT32 idle_icount;			// at the last pass of the top of the driver's idle loop, in this run
+ static INT32 loop_icount;
+ static UINT32 loop_ip;
+ static UINT32 loop_r[0x20];
+@@ -71,10 +103,9 @@ static UINT32 loop_delta_mask;
+ static INT32 loop_delta_valid;
+ static INT32 cycles_start;
+ static INT32 total_cycles;
+-static INT32 end_run;
+ static INT32 is_open;
+ 
+-static void i960_fatal(const char *fmt, ...)
++I960_NOINLINE void i960_fatal(const char *fmt, ...)
+ {
+ 	(void)fmt;
+ #if defined FBNEO_DEBUG
+@@ -90,7 +121,7 @@ static inline void i960_log(...) {}
+ static inline UINT32 program_read_dword(UINT32 a)
+ {
+ 	a &= ~3;
+-	if (a < 0x20000000) {
++	if (a < MAP_LIMIT) {
+ 		UINT8 *p = mem_read[a >> PAGE_SHIFT];
+ 		if (p) return BURN_ENDIAN_SWAP_INT32(*(UINT32*)(p + (a & ((1 << PAGE_SHIFT) - 1))));
+ 	}
+@@ -104,7 +135,7 @@ static inline UINT32 program_read_dword(UINT32 a)
+ static inline UINT16 program_read_word(UINT32 a)
+ {
+ 	a &= ~1;
+-	if (a < 0x20000000) {
++	if (a < MAP_LIMIT) {
+ 		UINT8 *p = mem_read[a >> PAGE_SHIFT];
+ 		if (p) return BURN_ENDIAN_SWAP_INT16(*(UINT16*)(p + (a & ((1 << PAGE_SHIFT) - 1))));
+ 	}
+@@ -117,7 +148,7 @@ static inline UINT16 program_read_word(UINT32 a)
+ 
+ static inline UINT8 program_read_byte(UINT32 a)
+ {
+-	if (a < 0x20000000) {
++	if (a < MAP_LIMIT) {
+ 		UINT8 *p = mem_read[a >> PAGE_SHIFT];
+ 		if (p) return p[a & ((1 << PAGE_SHIFT) - 1)];
+ 	}
+@@ -132,7 +163,7 @@ static inline void program_write_dword(UINT32 a, UINT32 d)
+ {
+ 	loop_dirty = 1;
+ 	a &= ~3;
+-	if (a < 0x20000000) {
++	if (a < MAP_LIMIT) {
+ 		UINT8 *p = mem_write[a >> PAGE_SHIFT];
+ 		if (p) { *(UINT32*)(p + (a & ((1 << PAGE_SHIFT) - 1))) = BURN_ENDIAN_SWAP_INT32(d); return; }
+ 	}
+@@ -143,7 +174,7 @@ static inline void program_write_word(UINT32 a, UINT16 d)
+ {
+ 	loop_dirty = 1;
+ 	a &= ~1;
+-	if (a < 0x20000000) {
++	if (a < MAP_LIMIT) {
+ 		UINT8 *p = mem_write[a >> PAGE_SHIFT];
+ 		if (p) { *(UINT16*)(p + (a & ((1 << PAGE_SHIFT) - 1))) = BURN_ENDIAN_SWAP_INT16(d); return; }
+ 	}
+@@ -153,22 +184,40 @@ static inline void program_write_word(UINT32 a, UINT16 d)
+ static inline void program_write_byte(UINT32 a, UINT8 d)
+ {
+ 	loop_dirty = 1;
+-	if (a < 0x20000000) {
++	if (a < MAP_LIMIT) {
+ 		UINT8 *p = mem_write[a >> PAGE_SHIFT];
+ 		if (p) { p[a & ((1 << PAGE_SHIFT) - 1)] = d; return; }
+ 	}
+ 	if (write_byte_handler) write_byte_handler(a, d);
+ }
+ 
+-static inline UINT32 fetch_dword(UINT32 a)
++I960_NOINLINE UINT32 fetch_new_region(UINT32 a)
+ {
++	const UINT32 size = 1 << PAGE_SHIFT;
++	UINT32 page = a >> PAGE_SHIFT;
++
++	if (a < MAP_LIMIT && mem_read[page]) {
++		UINT32 lo = page, hi = page;
++		while (lo > 0 && mem_read[lo - 1] && mem_read[lo - 1] + size == mem_read[lo]) lo--;
++		while (hi < PAGE_COUNT - 1 && mem_read[hi + 1] && mem_read[hi] + size == mem_read[hi + 1]) hi++;
++		hot.fetch_base = lo << PAGE_SHIFT;
++		hot.fetch_size = (hi + 1 - lo) << PAGE_SHIFT;
++		hot.fetch_ptr = mem_read[lo];
++	}
+ 	return program_read_dword(a);
+ }
+ 
++I960_INLINE UINT32 fetch_dword(UINT32 a)
++{
++	UINT32 offset = a - hot.fetch_base;
++	if (I960_UNLIKELY(offset >= hot.fetch_size)) return fetch_new_region(a);
++	return BURN_ENDIAN_SWAP_INT32(*(UINT32*)(hot.fetch_ptr + (offset & ~3)));
++}
++
+ // multi-word loads and stores step through memory, but not through a fifo port
+ static inline INT32 is_burst(UINT32 a)
+ {
+-	return (a < 0x20000000) ? page_burst[a >> PAGE_SHIFT] : 0;
++	return (a < MAP_LIMIT) ? page_burst[a >> PAGE_SHIFT] : 0;
+ }
+ 
+ static UINT32 i960_read_dword_unaligned(UINT32 address)
+@@ -262,13 +311,13 @@ static INT64 to_int64(double x)
+ }
+ 
+ static void send_iac(UINT32 adr);
+-static UINT32 get_ea(UINT32 opcode);
++I960_INLINE UINT32 get_ea(UINT32 opcode);
+ static void double_to_extended(double val, UINT32 *words);
+ static double extended_to_double(const UINT32 *words);
+-static UINT32 get_1_ri(UINT32 opcode);
+-static UINT32 get_2_ri(UINT32 opcode);
++I960_INLINE UINT32 get_1_ri(UINT32 opcode);
++I960_INLINE UINT32 get_2_ri(UINT32 opcode);
+ static UINT64 get_2_ri64(UINT32 opcode);
+-static void set_ri(UINT32 opcode, UINT32 val);
++I960_INLINE void set_ri(UINT32 opcode, UINT32 val);
+ static void set_ri2(UINT32 opcode, UINT32 val, UINT32 val2);
+ static void set_ri64(UINT32 opcode, UINT64 val);
+ static double get_1_rif(UINT32 opcode);
+@@ -277,19 +326,19 @@ static void set_rif(UINT32 opcode, double val);
+ static double get_1_rifl(UINT32 opcode);
+ static double get_2_rifl(UINT32 opcode);
+ static void set_rifl(UINT32 opcode, double val);
+-static UINT32 get_1_ci(UINT32 opcode);
+-static UINT32 get_2_ci(UINT32 opcode);
+-static UINT32 get_disp(UINT32 opcode);
+-static UINT32 get_disp_s(UINT32 opcode);
+-static void cmp_s(INT32 v1, INT32 v2);
+-static void cmp_u(UINT32 v1, UINT32 v2);
+-static void concmp_s(INT32 v1, INT32 v2);
+-static void concmp_u(UINT32 v1, UINT32 v2);
++I960_INLINE UINT32 get_1_ci(UINT32 opcode);
++I960_INLINE UINT32 get_2_ci(UINT32 opcode);
++I960_INLINE UINT32 get_disp(UINT32 opcode);
++I960_INLINE UINT32 get_disp_s(UINT32 opcode);
++I960_INLINE void cmp_s(INT32 v1, INT32 v2);
++I960_INLINE void cmp_u(UINT32 v1, UINT32 v2);
++I960_INLINE void concmp_s(INT32 v1, INT32 v2);
++I960_INLINE void concmp_u(UINT32 v1, UINT32 v2);
+ static void cmp_d(double v1, double v2);
+-static void bxx(UINT32 opcode, int mask);
++I960_INLINE void bxx(UINT32 opcode, int mask);
+ static void fxx(UINT32 opcode, int mask);
+-static void bxx_s(UINT32 opcode, int mask);
+-static void test(UINT32 opcode, int mask);
++I960_INLINE void bxx_s(UINT32 opcode, int mask);
++I960_INLINE void test(UINT32 opcode, int mask);
+ static double round_to_int(double val);
+ static void take_interrupt(int vector, int lvl);
+ static void check_immediate_irqs();
+@@ -299,7 +348,7 @@ static void do_ret_0();
+ static void do_ret();
+ static void burst_stall_save(UINT32 t1, UINT32 t2, int index, int size, bool iswriteop);
+ static void execute_burst_stall_op(UINT32 opcode);
+-static void execute_op(UINT32 opcode);
++I960_INLINE void execute_op(UINT32 opcode);
+ static void execute_set_input(int irqline, int state);
+ 
+ static void send_iac(UINT32 adr)
+@@ -349,16 +398,10 @@ static void send_iac(UINT32 adr)
+ 	}
+ }
+ 
+-static UINT32 get_ea(UINT32 opcode)
++static UINT32 get_ea_memb(UINT32 opcode)
+ {
+ 	int abase = (opcode >> 14) & 0x1f;
+-	if(!(opcode & 0x00001000)) { // MEMA
+-		UINT32 offset = opcode & 0x1fff;
+-		if(!(opcode & 0x2000))
+-			return offset;
+-		else
+-			return m_r[abase]+offset;
+-	} else {                     // MEMB
++	{                            // MEMB
+ 		int index = opcode & 0x1f;
+ 		int scale = (opcode >> 7) & 0x7;
+ 		int mode  = (opcode >> 10) & 0xf;
+@@ -405,6 +448,14 @@ static UINT32 get_ea(UINT32 opcode)
+ 	}
+ }
+ 
++I960_INLINE UINT32 get_ea(UINT32 opcode)
++{
++	if (opcode & 0x00001000) return get_ea_memb(opcode);
++
++	UINT32 offset = opcode & 0x1fff;	// MEMA
++	return (opcode & 0x2000) ? (m_r[(opcode >> 14) & 0x1f] + offset) : offset;
++}
++
+ // i960 Extended-real register image: words 0/1 hold the 64-bit fraction with
+ // an explicit integer bit in bit 63, word 2 holds the sign in bit 15 and the
+ // 15-bit biased exponent (bias 16383) in bits 14:0, with the upper 16 bits zero.
+@@ -464,7 +515,7 @@ static double extended_to_double(const UINT32 *words)
+ 	return ((words[2] >> 15) & 1) ? -val : val;
+ }
+ 
+-static UINT32 get_1_ri(UINT32 opcode)
++I960_INLINE UINT32 get_1_ri(UINT32 opcode)
+ {
+ 	if(!(opcode & 0x00000800))
+ 		return m_r[opcode & 0x1f];
+@@ -472,7 +523,7 @@ static UINT32 get_1_ri(UINT32 opcode)
+ 		return opcode & 0x1f;
+ }
+ 
+-static UINT32 get_2_ri(UINT32 opcode)
++I960_INLINE UINT32 get_2_ri(UINT32 opcode)
+ {
+ 	if(!(opcode & 0x00001000))
+ 		return m_r[(opcode>>14) & 0x1f];
+@@ -488,7 +539,7 @@ static UINT64 get_2_ri64(UINT32 opcode)
+ 		return (opcode>>14) & 0x1f;
+ }
+ 
+-static void set_ri(UINT32 opcode, UINT32 val)
++I960_INLINE void set_ri(UINT32 opcode, UINT32 val)
+ {
+ 	if(!(opcode & 0x00002000))
+ 		m_r[(opcode>>19) & 0x1f] = val;
+@@ -600,7 +651,7 @@ static void set_rifl(UINT32 opcode, double val)
+ 		i960_fatal("I960: %x: set_rifl on literal?\n", m_PIP);
+ }
+ 
+-static UINT32 get_1_ci(UINT32 opcode)
++I960_INLINE UINT32 get_1_ci(UINT32 opcode)
+ {
+ 	if(!(opcode & 0x00002000))
+ 		return m_r[(opcode >> 19) & 0x1f];
+@@ -608,22 +659,22 @@ static UINT32 get_1_ci(UINT32 opcode)
+ 		return (opcode >> 19) & 0x1f;
+ }
+ 
+-static UINT32 get_2_ci(UINT32 opcode)
++I960_INLINE UINT32 get_2_ci(UINT32 opcode)
+ {
+ 	return m_r[(opcode >> 14) & 0x1f];
+ }
+ 
+-static UINT32 get_disp(UINT32 opcode)
++I960_INLINE UINT32 get_disp(UINT32 opcode)
+ {
+ 	return sext(opcode, 24) - 4;
+ }
+ 
+-static UINT32 get_disp_s(UINT32 opcode)
++I960_INLINE UINT32 get_disp_s(UINT32 opcode)
+ {
+ 	return sext(opcode, 13) - 4;
+ }
+ 
+-static void cmp_s(INT32 v1, INT32 v2)
++I960_INLINE void cmp_s(INT32 v1, INT32 v2)
+ {
+ 	m_AC &= ~7;
+ 	if(v1<v2)
+@@ -634,7 +685,7 @@ static void cmp_s(INT32 v1, INT32 v2)
+ 		m_AC |= 1;
+ }
+ 
+-static void cmp_u(UINT32 v1, UINT32 v2)
++I960_INLINE void cmp_u(UINT32 v1, UINT32 v2)
+ {
+ 	m_AC &= ~7;
+ 	if(v1<v2)
+@@ -645,7 +696,7 @@ static void cmp_u(UINT32 v1, UINT32 v2)
+ 		m_AC |= 1;
+ }
+ 
+-static void concmp_s(INT32 v1, INT32 v2)
++I960_INLINE void concmp_s(INT32 v1, INT32 v2)
+ {
+ 	m_AC &= ~7;
+ 	if(v1 <= v2)
+@@ -654,7 +705,7 @@ static void concmp_s(INT32 v1, INT32 v2)
+ 		m_AC |= 1;
+ }
+ 
+-static void concmp_u(UINT32 v1, UINT32 v2)
++I960_INLINE void concmp_u(UINT32 v1, UINT32 v2)
+ {
+ 	m_AC &= ~7;
+ 	if(v1 <= v2)
+@@ -676,7 +727,7 @@ static void cmp_d(double v1, double v2)
+ 		m_AC |= 1;
+ }
+ 
+-static void bxx(UINT32 opcode, int mask)
++I960_INLINE void bxx(UINT32 opcode, int mask)
+ {
+ 	if(m_AC & mask) {
+ 		m_IP += get_disp(opcode);
+@@ -691,7 +742,7 @@ static void fxx(UINT32 opcode, int mask)
+ 	}
+ }
+ 
+-static void bxx_s(UINT32 opcode, int mask)
++I960_INLINE void bxx_s(UINT32 opcode, int mask)
+ {
+ 	if(m_AC & mask) {
+ 		m_IP += get_disp_s(opcode);
+@@ -699,7 +750,7 @@ static void bxx_s(UINT32 opcode, int mask)
+ 	}
+ }
+ 
+-static void test(UINT32 opcode, int mask)
++I960_INLINE void test(UINT32 opcode, int mask)
+ {
+ 	if(m_AC & mask)
+ 		m_r[(opcode>>19) & 0x1f] = 1;
+@@ -723,6 +774,7 @@ static double round_to_int(double val)
+ // interrupt dispatch
+ static void take_interrupt(int vector, int lvl)
+ {
++	idle_icount = 0;
+ 	loop_dirty = 1;
+ 	int int_tab = m_int_tab;    // interrupt table
+ 	int int_SP  = m_int_sp;     // interrupt stack
+@@ -987,7 +1039,7 @@ static void execute_burst_stall_op(UINT32 opcode)
+ 	check_immediate_irqs();
+ }
+ 
+-static void execute_op(UINT32 opcode)
++I960_INLINE void execute_op(UINT32 opcode)
+ {
+ 	UINT32 t1, t2;
+ 	double t1f, t2f;
+@@ -2631,6 +2683,30 @@ static void timer_fire()
+ 	cb();
+ }
+ 
++// A game's own waiting loop, one the detection above can't see through (it writes or calls): at its
++// top, after a whole turn in the same run, the driver's callback does the work of some turns at once,
++// or returns 0 if the next turns wouldn't all be alike
++static UINT32 idle_pc = ~0;
++static INT32 (*idle_cb)(UINT32 *regs, INT32 turns) = NULL;
++#define IDLE_TURN_MAX	100
++
++void i960SetIdleLoop(UINT32 pc, INT32 (*cb)(UINT32 *regs, INT32 turns))
++{
++	idle_pc = cb ? pc : ~0;
++	idle_cb = cb;
++}
++
++I960_NOINLINE void idle_check()
++{
++	INT32 turn = idle_icount - m_icount;
++
++	if (idle_icount && turn > 0 && turn < IDLE_TURN_MAX) {
++		INT32 turns = (m_icount - 1) / turn;		// the end of the run is executed
++		if (turns > 0 && idle_cb(m_r, turns)) m_icount -= turns * turn;
++	}
++	idle_icount = m_icount;
++}
++
+ INT32 i960Run(INT32 nCycles)
+ {
+ 	m_icount = nCycles;
+@@ -2644,6 +2720,8 @@ INT32 i960Run(INT32 nCycles)
+ 		check_immediate_irqs();
+ 
+ 	loop_armed = 0;		// memory may have changed since the last run
++	idle_icount = 0;
++	hot.fetch_size = 0;
+ 
+ 	while (m_icount > 0 && !end_run) {
+ 		m_PIP = m_IP;
+@@ -2670,6 +2748,19 @@ INT32 i960Run(INT32 nCycles)
+ 		// a polling loop: nothing changes until something outside the i960 does, between runs.
+ 		// Its whole turns are skipped, the end of the run is executed (same timing)
+ 		if (m_IP < m_PIP && m_icount > 0 && !m_stall_state.burst_mode && !timer_cb) {
++			if (m_IP == idle_pc) {
++				idle_check();
++				continue;
++			}
++
++			if (loop_dirty || m_IP != loop_ip) {
++				// not one (yet): have a look at the state from its second clean turn on
++				loop_armed = 0;
++				loop_dirty = 0;
++				loop_ip = m_IP;
++				continue;
++			}
++
+ 			INT32 valid = 0;
+ 			if (loop_armed && !loop_dirty && m_IP == loop_ip && m_AC == loop_ac && m_PC == loop_pc && !memcmp(m_fp, loop_fp, sizeof(m_fp))) {
+ 				INT32 turn = loop_icount - m_icount;
+@@ -2844,7 +2935,8 @@ INT32 i960GetActive()
+ // ptr covers start-end; pages must be 4KB aligned
+ void i960MapMemory(UINT8 *ptr, UINT32 start, UINT32 end, INT32 flags)
+ {
+-	for (UINT64 a = start & ~((1 << PAGE_SHIFT) - 1); a <= end && a < 0x20000000; a += (1 << PAGE_SHIFT)) {
++	hot.fetch_size = 0;
++	for (UINT64 a = start & ~((1 << PAGE_SHIFT) - 1); a <= end && a < MAP_LIMIT; a += (1 << PAGE_SHIFT)) {
+ 		UINT8 *p = ptr ? (ptr + (a - start)) : NULL;
+ 		if (flags & MAP_READ) mem_read[a >> PAGE_SHIFT] = p;
+ 		if (flags & MAP_WRITE) mem_write[a >> PAGE_SHIFT] = p;
+@@ -2854,7 +2946,7 @@ void i960MapMemory(UINT8 *ptr, UINT32 start, UINT32 end, INT32 flags)
+ 
+ void i960SetBurst(UINT32 start, UINT32 end, INT32 burst)
+ {
+-	for (UINT64 a = start & ~((1 << PAGE_SHIFT) - 1); a <= end && a < 0x20000000; a += (1 << PAGE_SHIFT))
++	for (UINT64 a = start & ~((1 << PAGE_SHIFT) - 1); a <= end && a < MAP_LIMIT; a += (1 << PAGE_SHIFT))
+ 		page_burst[a >> PAGE_SHIFT] = burst ? 1 : 0;
+ }
+ 
+diff --git a/src/cpu/i960_intf.h b/src/cpu/i960_intf.h
+index c370f14..e14efe7 100644
+--- a/src/cpu/i960_intf.h
++++ b/src/cpu/i960_intf.h
+@@ -18,7 +18,7 @@ INT32 i960TotalCycles();
+ void i960NewFrame();
+ INT32 i960Scan(INT32 nAction);
+ 
+-// direct memory below 0x20000000 (4KB pages, little-endian data), handlers for the rest
++// direct memory below 0x50000000 (4KB pages, little-endian data), handlers for the rest
+ void i960MapMemory(UINT8 *ptr, UINT32 start, UINT32 end, INT32 flags);
+ // multi-word loads/stores step through burst areas (mapped memory always is), not through fifo ports
+ void i960SetBurst(UINT32 start, UINT32 end, INT32 burst);
+@@ -40,6 +40,7 @@ void i960SetTimer(INT32 nCycles, void (*cb)());
+ // called from a read handler whose value can't change and which has no side effect before the
+ // end of the run (a status set at vblank): a polling loop on it can be skipped
+ void i960ReadIsStable();
++void i960SetIdleLoop(UINT32 pc, INT32 (*cb)(UINT32 *regs, INT32 turns));	// at the top of a waiting loop: do the work of some turns
+ 
+ UINT32 i960GetPC();
+ 
+diff --git a/src/cpu/m377/m37710.cpp b/src/cpu/m377/m37710.cpp
+index 4cbbefc..d6c3b9c 100644
+--- a/src/cpu/m377/m37710.cpp
++++ b/src/cpu/m377/m37710.cpp
+@@ -59,11 +59,19 @@
+ #define M37710_DEBUG    (0) // enables verbose logging for peripherals, etc.
+ 
+ // forwards
+-static void m37710_clock_timers(INT32 clkcnt);
++static INT32 timers_elapsed;	// not taken off the timers yet
++static INT32 timers_next;		// the nearest timer
++static void m37710_sync_timers();
++static UINT32 idle_pc = ~0;		// "lda dp / beq back to it": waiting for an interrupt to change a byte
++static INT32 idle_icount;		// at the last pass, in this run
++static void idle_check();
+ static void m37710i_interrupt_software(UINT32 vector);
+ static void m37710i_set_execution_mode(UINT32 mode);
+ static void m37710_set_irq_line(int line, int state);
+-static void m37710i_update_irqs();
++// the lines without an interrupt control register
++#define NMI_LINES (~0xffffU)
++static void m37710i_take_irq();
++#define m37710i_update_irqs() do { if (LINE_IRQ && (!FLAG_I || (LINE_IRQ & NMI_LINES))) m37710i_take_irq(); } while (0)
+ static void m37710_internal_w(int offset, UINT8 data);
+ static UINT8 m37710_internal_r(int offset);
+ void m37710i_set_reg_p(UINT32 value);
+@@ -924,6 +932,11 @@ static void m37710_internal_w(int offset, UINT8 data)
+ 	//if (offset != 0x60) // filter out watchdog
+ 	//	bprintf(0, _T("m37710_internal_w %x to %02x: %S = %x\n"), data, (int)offset, m37710_rnames[(int)offset], m377.m37710_regs[offset]);
+ 
++	if (offset == 0x1e || offset == 0x40) {	// may start timers
++		m37710_sync_timers();
++		timers_next = 0;	// look again after this instruction's next clock
++	}
++
+ 	prevdata = m377.m37710_regs[offset];
+ 	m377.m37710_regs[offset] = data;
+ 
+@@ -1195,7 +1208,7 @@ const set_flag_func m37710i_setflag[4] =
+ 
+ /* internal functions */
+ 
+-static void m37710i_update_irqs()
++static void m37710i_take_irq()
+ {
+ 	int curirq, pending = LINE_IRQ;
+ 	int wantedIRQ = -1;
+@@ -1242,6 +1255,7 @@ static void m37710i_update_irqs()
+ 		m37710_set_irq_line(wantedIRQ, CLEAR_LINE);
+ 
+ 		// let's do it...
++		idle_icount = 0;
+ 		// push PB, then PC, then status
+ 		CLK(13);
+ 		//bprintf(0, _T("taking IRQ %d: PC = %06x, SP = %04x, IPL %d\n"), wantedIRQ, REG_PB | REG_PC, REG_S, m377.ipl);
+@@ -1346,8 +1360,12 @@ void M377Reset()
+ 	REG_PC = m37710_read_16(0xfffe);
+ }
+ 
+-static void m37710_clock_timers(INT32 clkcnt)
++static void m37710_sync_timers()
+ {
++	INT32 clkcnt = timers_elapsed;
++	timers_elapsed = 0;
++	timers_next = 0x7fffffff;
++
+ 	for (INT32 i = 0; i < (8 + 1); i++) {
+ 		INT32 remaining = clkcnt;
+ 
+@@ -1365,10 +1383,35 @@ static void m37710_clock_timers(INT32 clkcnt)
+ 
+ 		if (m377.timers[i] > 0) { // active
+ 			m377.timers[i] -= remaining;
++			if (m377.timers[i] < timers_next) timers_next = m377.timers[i];
+ 		}
+ 	}
+ }
+ 
++// Only an interrupt ends the loop: skip the turns up to the next timer or the end of the run
++static void idle_check()
++{
++	INT32 turn = idle_icount - CLOCKS;
++	UINT32 address = (REG_D + program_read_byte_16le(idle_pc + 1)) & 0xffff;
++
++	if (idle_icount && turn > 0 && turn < 12 && REG_A == 0 && FLAG_Z == 0 && address >= 0x80 && address < 0x27f && program_read_word_16le(address) == 0) {
++		INT32 left = timers_next - timers_elapsed;
++		if (left > CLOCKS) left = CLOCKS;
++		left = (left - 1) / turn;
++		if (left > 0) {
++			CLOCKS -= left * turn;
++			timers_elapsed += left * turn;
++		}
++	}
++	idle_icount = CLOCKS;
++}
++
++void M377SetIdleLoop(UINT32 pc)
++{
++	idle_pc = ~0;
++	if (M377ReadByte(pc) == 0xa5 && M377ReadByte(pc + 2) == 0xf0 && M377ReadByte(pc + 3) == 0xfc) idle_pc = pc;
++}
++
+ static INT32 current_cpu = -1;
+ 
+ INT32 M377GetActive()
+@@ -1415,10 +1458,15 @@ INT32 M377Run(INT32 cycles)
+ 	m377.ICount = cycles;
+ 	m377.segment_cycles = cycles;
+ 
++	timers_elapsed = timers_next = 0;
++	idle_icount = 0;
++
+ 	m37710i_update_irqs();
+ 
+ 	(*m_execute)(m377.ICount);
+ 
++	m37710_sync_timers();
++
+ 	cycles = cycles - m377.ICount;
+ 
+ 	m377.segment_cycles = m377.ICount = 0;
+@@ -1539,6 +1587,8 @@ void M377Init(INT32 cpunum, INT32 cputype)
+ 
+ void M377Exit()
+ {
++	idle_pc = ~0;
++
+ 	for (INT32 i = 0; i < 3; i++) {
+ 		BurnFree(mem[i]);
+ 	}
+diff --git a/src/cpu/m377/m37710cm.h b/src/cpu/m377/m37710cm.h
+index ffa7626..a82540a 100644
+--- a/src/cpu/m377/m37710cm.h
++++ b/src/cpu/m377/m37710cm.h
+@@ -163,8 +163,10 @@ INLINE int MAKE_INT_8(int A) {return (A & 0x80) ? A | ~0xff : A & 0xff;}
+ #define CLK_W_S         2
+ #define CLK_W_SIY       5
+ 
+-#define CLK(A)          do { CLOCKS -= (A); m37710_clock_timers(A); } while (0)
+-#define USE_ALL_CLKS()  do { m37710_clock_timers(CLOCKS); CLOCKS = 0; } while (0)
++// the timers are only worked out when the next one is due, or one is changed
++#define TIMERS(A)       do { timers_elapsed += (A); if (timers_elapsed >= timers_next) m37710_sync_timers(); } while (0)
++#define CLK(A)          do { CLOCKS -= (A); TIMERS(A); } while (0)
++#define USE_ALL_CLKS()  do { TIMERS(CLOCKS); CLOCKS = 0; } while (0)
+ 
+ 
+ /* ======================================================================== */
+diff --git a/src/cpu/m377/m37710op.h b/src/cpu/m377/m37710op.h
+index f2f273b..1d94bb9 100644
+--- a/src/cpu/m377/m37710op.h
++++ b/src/cpu/m377/m37710op.h
+@@ -2528,6 +2528,7 @@ TABLE_FUNCTION(int, execute, (int clocks))
+ 		do
+ 		{
+ 			m37710i_update_irqs();
++			if ((REG_PB | REG_PC) == idle_pc) idle_check();
+ 			REG_PPC = REG_PC;
+ 			//M37710_CALL_DEBUGGER(REG_PB | REG_PC);
+ 			REG_PC++;
+diff --git a/src/cpu/m377_intf.h b/src/cpu/m377_intf.h
+index a808ece..3ed6c0a 100644
+--- a/src/cpu/m377_intf.h
++++ b/src/cpu/m377_intf.h
+@@ -30,6 +30,7 @@ INT32 M377TotalCycles();
+ INT32 M377Run(INT32 cycles);
+ INT32 M377Idle(INT32 cycles);
+ void M377RunEnd();
++void M377SetIdleLoop(UINT32 pc);	// of a "lda dp / beq" waiting loop
+ void M377SetIRQLine(INT32 inputnum, INT32 state);
+ INT32 M377GetActive();
+ INT32 M377GetPC();
