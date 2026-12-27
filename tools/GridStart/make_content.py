@@ -88,7 +88,8 @@ INITD_CONTROLS = {"name": "Initial D", "gas": ["R2"], "brake": ["L2"], "shift_up
                   "view": ["DOWN"], "wheel_dpad": False, "pedal_stick": False}
 
 KEISHO_DIFF = ["easy", "normal", "hard", "hardest"]
-DIFF_LABEL = {"veryeasy": "Very Easy", "easy": "Easy", "normal": "Normal", "hard": "Hard", "hardest": "Hardest"}
+DIFF_LABEL = {"veryeasy": "Very Easy", "easy": "Easy", "normal": "Normal", "hard": "Hard", "hardest": "Hardest",
+              "veryhard": "Very Hard"}
 
 
 def difficulty(values, default="normal"):
@@ -296,6 +297,11 @@ GAMES = {
                     "options": [difficulty(["veryeasy"] + KEISHO_DIFF)]},
         "stcc": {"title": "Sega Touring Car Championship", "subtitle": "Sega · 1996", "order": 4,
                  "options": [difficulty(KEISHO_DIFF)]},
+        "Super GT 24h": {"title": "Super GT 24h", "subtitle": "Jaleco · 1996", "order": 5,
+                         "vars": {"set": "sgt24h"}, "options": [difficulty(KEISHO_DIFF)]},
+        # Its test menu's top level is VERY HARD, not HARDEST.
+        "overrev": {"title": "Over Rev", "subtitle": "Jaleco · 1997", "order": 6,
+                    "options": [difficulty(["easy", "normal", "hard", "veryhard"])]},
     },
     "Sega Model 3": {
         # Daytona USA 2 as native recompiled ports (an app each), launched directly.
