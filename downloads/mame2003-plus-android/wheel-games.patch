@@ -45,10 +45,127 @@ index dafcf9e..fd1208f 100644
  /* Not dumped: Bubble Trouble (Golly Ghost II) */
  GAME( 1990, rthun2,   0,        default,  default,  rthun2,   ROT0,   "Namco", "Rolling Thunder 2" )
 diff --git a/src/drivers/taito_z.c b/src/drivers/taito_z.c
-index 84a10ff..179b7c4 100644
+index 84a10ff..0ea5653 100644
 --- a/src/drivers/taito_z.c
 +++ b/src/drivers/taito_z.c
-@@ -1825,7 +1825,7 @@ INPUT_PORTS_START( chasehq )	/* IN3-6 perhaps used with cockpit setup? */ /**/
+@@ -927,6 +927,13 @@ static WRITE16_HANDLER( spacegun_output_bypass_w )
+                        GAME INPUTS
+ **********************************************************/
+ 
++/* The analog pedals reach the I/O chip as three bits of Gray code, eight steps from up to floored */
++static int pedal_bits(int pedal)
++{
++	static const UINT8 gray[8] = { 0, 1, 3, 2, 6, 7, 5, 4 };
++	return gray[((pedal & 0xff) * 7 + 0x7f) / 0xff] << 5;
++}
++
+ static READ16_HANDLER( contcirc_input_bypass_r )
+ {
+ 	/* Bypass TC0220IOC controller for analog input */
+@@ -955,6 +962,12 @@ static READ16_HANDLER( contcirc_input_bypass_r )
+ 
+ 	switch (port)
+ 	{
++		case 0x02:
++			return TC0220IOC_portreg_r( offset ) | pedal_bits(readinputport(7));	/* accel */
++
++		case 0x03:
++			return TC0220IOC_portreg_r( offset ) | pedal_bits(readinputport(8));	/* brake */
++
+ 		case 0x08:
+ 			return steer &0xff;
+ 
+@@ -1679,24 +1692,24 @@ INPUT_PORTS_START( contcirc )
+ 	PORT_BIT( 0x04, IP_ACTIVE_HIGH, IPT_COIN2 )
+ 	PORT_BIT( 0x08, IP_ACTIVE_HIGH, IPT_COIN1 )
+ 	PORT_BIT( 0x10, IP_ACTIVE_LOW,  IPT_SERVICE1 )
+-	PORT_BIT( 0x20, IP_ACTIVE_HIGH, IPT_BUTTON6 | IPF_PLAYER1 )	/* 3 for accel [7 levels] */
+-	PORT_BIT( 0x40, IP_ACTIVE_HIGH, IPT_BUTTON5 | IPF_PLAYER1 )
+-	PORT_BIT( 0x80, IP_ACTIVE_HIGH, IPT_BUTTON1 | IPF_PLAYER1 )	/* main accel key */
++	PORT_BIT( 0x20, IP_ACTIVE_HIGH, IPT_UNUSED )	/* pedal, see pedal_bits */
++	PORT_BIT( 0x40, IP_ACTIVE_HIGH, IPT_UNUSED )	/* pedal, see pedal_bits */
++	PORT_BIT( 0x80, IP_ACTIVE_HIGH, IPT_UNUSED )	/* pedal, see pedal_bits */
+ 
+ 	PORT_START      /* IN1: b3 not mapped: standardized on holding b4=lo gear */
+ 	PORT_BIT( 0x01, IP_ACTIVE_LOW,  IPT_UNKNOWN )
+ 	PORT_BIT( 0x02, IP_ACTIVE_LOW,  IPT_UNKNOWN )
+ 	PORT_BIT( 0x04, IP_ACTIVE_LOW,  IPT_TILT )
+ 	PORT_BIT( 0x08, IP_ACTIVE_LOW,  IPT_START1 )
+-	PORT_BIT( 0x10, IP_ACTIVE_HIGH, IPT_BUTTON4 | IPF_PLAYER1 )	/* gear shift lo/hi */
+-	PORT_BIT( 0x20, IP_ACTIVE_HIGH, IPT_BUTTON8 | IPF_PLAYER1 )	/* 3 for brake [7 levels] */
+-	PORT_BIT( 0x40, IP_ACTIVE_HIGH, IPT_BUTTON7 | IPF_PLAYER1 )
+-	PORT_BIT( 0x80, IP_ACTIVE_HIGH, IPT_BUTTON2 | IPF_PLAYER1 )	/* main brake key */
++	PORT_BIT( 0x10, IP_ACTIVE_LOW,  IPT_BUTTON4 | IPF_PLAYER1 | IPF_TOGGLE )	/* gear shift lo/hi */
++	PORT_BIT( 0x20, IP_ACTIVE_HIGH, IPT_UNUSED )	/* pedal, see pedal_bits */
++	PORT_BIT( 0x40, IP_ACTIVE_HIGH, IPT_UNUSED )	/* pedal, see pedal_bits */
++	PORT_BIT( 0x80, IP_ACTIVE_HIGH, IPT_UNUSED )	/* pedal, see pedal_bits */
+ 
+ 	PORT_START      /* IN2, unused */
+ 
+ 	PORT_START      /* IN3, "handle" i.e. steering */
+-	PORT_ANALOG( 0xff, 0x80, IPT_AD_STICK_X | IPF_REVERSE | IPF_PLAYER1, 50, 15, 0x00, 0xff)
++	PORT_ANALOG( 0xff, 0x80, IPT_AD_STICK_X | IPF_REVERSE | IPF_CENTER | IPF_PLAYER1, 100, 15, 0x00, 0xff)
+ 
+ 	PORT_START      /* IN4, fake allowing digital steer */
+ 	PORT_BIT( 0x04, IP_ACTIVE_HIGH, IPT_JOYSTICK_LEFT  | IPF_2WAY | IPF_PLAYER1 )
+@@ -1704,6 +1717,11 @@ INPUT_PORTS_START( contcirc )
+ 	PORT_DIPNAME( 0x10, 0x00, "Steering type" )
+ 	PORT_DIPSETTING(    0x10, "Digital" )
+ 	PORT_DIPSETTING(    0x00, "Analogue" )
++
++	PORT_START	/* accelerator pedal */
++	PORT_ANALOG( 0xff, 0x00, IPT_PEDAL, 100, 30, 0x00, 0xff )
++	PORT_START	/* brake pedal */
++	PORT_ANALOG( 0xff, 0x00, IPT_PEDAL2, 100, 30, 0x00, 0xff )
+ INPUT_PORTS_END
+ 
+ INPUT_PORTS_START( contcrcu )
+@@ -1750,24 +1768,24 @@ INPUT_PORTS_START( contcrcu )
+ 	PORT_BIT( 0x04, IP_ACTIVE_HIGH, IPT_COIN2 )
+ 	PORT_BIT( 0x08, IP_ACTIVE_HIGH, IPT_COIN1 )
+ 	PORT_BIT( 0x10, IP_ACTIVE_LOW,  IPT_SERVICE1 )
+-	PORT_BIT( 0x20, IP_ACTIVE_HIGH, IPT_BUTTON6 | IPF_PLAYER1 )	/* 3 for accel [7 levels] */
+-	PORT_BIT( 0x40, IP_ACTIVE_HIGH, IPT_BUTTON5 | IPF_PLAYER1 )
+-	PORT_BIT( 0x80, IP_ACTIVE_HIGH, IPT_BUTTON1 | IPF_PLAYER1 )	/* main accel key */
++	PORT_BIT( 0x20, IP_ACTIVE_HIGH, IPT_UNUSED )	/* pedal, see pedal_bits */
++	PORT_BIT( 0x40, IP_ACTIVE_HIGH, IPT_UNUSED )	/* pedal, see pedal_bits */
++	PORT_BIT( 0x80, IP_ACTIVE_HIGH, IPT_UNUSED )	/* pedal, see pedal_bits */
+ 
+ 	PORT_START      /* IN1: b3 not mapped: standardized on holding b4=lo gear */
+ 	PORT_BIT( 0x01, IP_ACTIVE_LOW,  IPT_UNKNOWN )
+ 	PORT_BIT( 0x02, IP_ACTIVE_LOW,  IPT_UNKNOWN )
+ 	PORT_BIT( 0x04, IP_ACTIVE_LOW,  IPT_TILT )
+ 	PORT_BIT( 0x08, IP_ACTIVE_LOW,  IPT_START1 )
+-	PORT_BIT( 0x10, IP_ACTIVE_HIGH, IPT_BUTTON4 | IPF_PLAYER1 )	/* gear shift lo/hi */
+-	PORT_BIT( 0x20, IP_ACTIVE_HIGH, IPT_BUTTON8 | IPF_PLAYER1 )	/* 3 for brake [7 levels] */
+-	PORT_BIT( 0x40, IP_ACTIVE_HIGH, IPT_BUTTON7 | IPF_PLAYER1 )
+-	PORT_BIT( 0x80, IP_ACTIVE_HIGH, IPT_BUTTON2 | IPF_PLAYER1 )	/* main brake key */
++	PORT_BIT( 0x10, IP_ACTIVE_LOW,  IPT_BUTTON4 | IPF_PLAYER1 | IPF_TOGGLE )	/* gear shift lo/hi */
++	PORT_BIT( 0x20, IP_ACTIVE_HIGH, IPT_UNUSED )	/* pedal, see pedal_bits */
++	PORT_BIT( 0x40, IP_ACTIVE_HIGH, IPT_UNUSED )	/* pedal, see pedal_bits */
++	PORT_BIT( 0x80, IP_ACTIVE_HIGH, IPT_UNUSED )	/* pedal, see pedal_bits */
+ 
+ 	PORT_START      /* IN2, unused */
+ 
+ 	PORT_START      /* IN3, "handle" i.e. steering */
+-	PORT_ANALOG( 0xff, 0x80, IPT_AD_STICK_X | IPF_REVERSE | IPF_PLAYER1, 50, 15, 0x00, 0xff)
++	PORT_ANALOG( 0xff, 0x80, IPT_AD_STICK_X | IPF_REVERSE | IPF_CENTER | IPF_PLAYER1, 100, 15, 0x00, 0xff)
+ 
+ 	PORT_START      /* IN4, fake allowing digital steer */
+ 	PORT_BIT( 0x04, IP_ACTIVE_HIGH, IPT_JOYSTICK_LEFT  | IPF_2WAY | IPF_PLAYER1 )
+@@ -1775,6 +1793,11 @@ INPUT_PORTS_START( contcrcu )
+ 	PORT_DIPNAME( 0x10, 0x00, "Steering type" )
+ 	PORT_DIPSETTING(    0x10, "Digital" )
+ 	PORT_DIPSETTING(    0x00, "Analogue" )
++
++	PORT_START	/* accelerator pedal */
++	PORT_ANALOG( 0xff, 0x00, IPT_PEDAL, 100, 30, 0x00, 0xff )
++	PORT_START	/* brake pedal */
++	PORT_ANALOG( 0xff, 0x00, IPT_PEDAL2, 100, 30, 0x00, 0xff )
+ INPUT_PORTS_END
+ 
+ INPUT_PORTS_START( chasehq )	/* IN3-6 perhaps used with cockpit setup? */ /**/
+@@ -1825,7 +1848,7 @@ INPUT_PORTS_START( chasehq )	/* IN3-6 perhaps used with cockpit setup? */ /**/
  	PORT_BIT( 0x02, IP_ACTIVE_LOW,  IPT_TILT )
  	PORT_BIT( 0x04, IP_ACTIVE_LOW,  IPT_UNKNOWN )
  	PORT_BIT( 0x08, IP_ACTIVE_LOW,  IPT_START1 )
@@ -57,8 +174,275 @@ index 84a10ff..179b7c4 100644
  	PORT_BIT( 0x20, IP_ACTIVE_LOW,  IPT_BUTTON1 | IPF_PLAYER1 )	/* accel */
  	PORT_BIT( 0x40, IP_ACTIVE_LOW,  IPT_UNKNOWN )
  	PORT_BIT( 0x80, IP_ACTIVE_LOW,  IPT_UNKNOWN )
+@@ -3441,7 +3464,7 @@ Contcirc, Dblaxle sound sample rom order is uncertain as sound imperfect
+ ROM_START( contcirc )
+ 	ROM_REGION( 0x40000, REGION_CPU1, 0 )	/* 256K for 68000 code (CPU A) */
+ 	ROM_LOAD16_BYTE( "ic25",      0x00000, 0x20000, CRC(f5c92e42) SHA1(42dfa1895e601df76d7022b83f05c4e5c843fd12) )
+-	ROM_LOAD16_BYTE( "cc_26.bin", 0x00001, 0x20000, CRC(1345ebe6) SHA1(88b9cc8ba2f7061beb8f6b763583cd45b03bcea1) )
++	ROM_LOAD16_BYTE( "ic26",      0x00001, 0x20000, CRC(e7c1d1fa) SHA1(75e851629a54facb8804ee8a953ab3265633bbf4) )
+ 
+ 	ROM_REGION( 0x40000, REGION_CPU3, 0 )	/* 256K for 68000 code (CPU B) */
+ 	ROM_LOAD16_BYTE( "ic35",      0x00000, 0x20000, CRC(16522f2d) SHA1(1d2823d61518936d342df3ed712da5bdfdf6e55a) )
+diff --git a/src/drivers/topspeed.c b/src/drivers/topspeed.c
+index bafa93b..6d620e2 100644
+--- a/src/drivers/topspeed.c
++++ b/src/drivers/topspeed.c
+@@ -278,6 +278,13 @@ static INTERRUPT_GEN( topspeed_cpub_interrupt )
+                        GAME INPUTS
+ **********************************************************/
+ 
++/* The analog pedals reach the I/O chip as three bits of Gray code, eight steps from up to floored */
++static int pedal_bits(int pedal)
++{
++	static const UINT8 gray[8] = { 0, 1, 3, 2, 6, 7, 5, 4 };
++	return gray[((pedal & 0xff) * 7 + 0x7f) / 0xff] << 5;
++}
++
+ static READ16_HANDLER( topspeed_input_bypass_r )
+ {
+ 	UINT8 port = TC0220IOC_port_r(0);	/* read port number */
+@@ -310,6 +317,12 @@ static READ16_HANDLER( topspeed_input_bypass_r )
+ 
+ 	switch (port)
+ 	{
++		case 0x02:
++			return TC0220IOC_portreg_r(offset) | pedal_bits(readinputport(8));	/* brake */
++
++		case 0x03:
++			return TC0220IOC_portreg_r(offset) | pedal_bits(readinputport(7));	/* accel */
++
+ 		case 0x0c:
+ 			return steer &0xff;
+ 
+@@ -508,9 +521,9 @@ INPUT_PORTS_START( topspeed )
+ 	PORT_BIT( 0x08, IP_ACTIVE_HIGH, IPT_COIN1 )
+ 	PORT_BIT( 0x10, IP_ACTIVE_LOW,  IPT_SERVICE1 )
+ 	/* Next bit is brake key (active low) for non-cockpit */
+-	PORT_BIT( 0x20, IP_ACTIVE_HIGH, IPT_BUTTON6 | IPF_PLAYER1 )	/* 3 for brake [7 levels] */
+-	PORT_BIT( 0x40, IP_ACTIVE_HIGH, IPT_BUTTON8 | IPF_PLAYER1 )
+-	PORT_BIT( 0x80, IP_ACTIVE_HIGH, IPT_BUTTON2 | IPF_PLAYER1 )	/* main brake key */
++	PORT_BIT( 0x20, IP_ACTIVE_HIGH, IPT_UNUSED )	/* pedal, see pedal_bits */
++	PORT_BIT( 0x40, IP_ACTIVE_HIGH, IPT_UNUSED )	/* pedal, see pedal_bits */
++	PORT_BIT( 0x80, IP_ACTIVE_HIGH, IPT_UNUSED )	/* pedal, see pedal_bits */
+ 
+ 	PORT_START      /* IN1 */
+ 	PORT_BIT( 0x01, IP_ACTIVE_LOW,  IPT_BUTTON3 | IPF_PLAYER1 )	/* nitro */
+@@ -519,9 +532,9 @@ INPUT_PORTS_START( topspeed )
+ 	PORT_BIT( 0x08, IP_ACTIVE_LOW,  IPT_START1 )
+ 	PORT_BIT( 0x10, IP_ACTIVE_LOW, IPT_BUTTON4 | IPF_PLAYER1 | IPF_TOGGLE )	/* gear shift lo/hi */
+ 	/* Next bit is accel key (active low/high, depends on cab DSW) for non-cockpit */
+-	PORT_BIT( 0x20, IP_ACTIVE_HIGH, IPT_BUTTON5 | IPF_PLAYER1 )	/* 3 for accel [7 levels] */
+-	PORT_BIT( 0x40, IP_ACTIVE_HIGH, IPT_BUTTON7 | IPF_PLAYER1 )
+-	PORT_BIT( 0x80, IP_ACTIVE_HIGH, IPT_BUTTON1 | IPF_PLAYER1 )	/* main accel key */
++	PORT_BIT( 0x20, IP_ACTIVE_HIGH, IPT_UNUSED )	/* pedal, see pedal_bits */
++	PORT_BIT( 0x40, IP_ACTIVE_HIGH, IPT_UNUSED )	/* pedal, see pedal_bits */
++	PORT_BIT( 0x80, IP_ACTIVE_HIGH, IPT_UNUSED )	/* pedal, see pedal_bits */
+ 
+ 	PORT_START      /* IN2, unused */
+ 
+@@ -530,16 +543,21 @@ INPUT_PORTS_START( topspeed )
+ 	   an analogue wheel, the user will need to adjust this. */
+ 
+ 	PORT_START	/* continuous steer */
+-	PORT_ANALOG( 0xffff, 0x00, IPT_AD_STICK_X | IPF_PLAYER1, 10, 2, 0xff7f, 0x80)
++	PORT_ANALOG( 0xffff, 0x00, IPT_AD_STICK_X | IPF_CENTER | IPF_PLAYER1, 100, 2, 0xff7f, 0x80)
+ 
+ 	PORT_START      /* fake, allowing digital steer */
+ 	PORT_BIT( 0x01, IP_ACTIVE_HIGH, IPT_JOYSTICK_LEFT  | IPF_8WAY | IPF_PLAYER1 )
+ 	PORT_BIT( 0x02, IP_ACTIVE_HIGH, IPT_JOYSTICK_RIGHT | IPF_8WAY | IPF_PLAYER1 )
+ 	PORT_BIT( 0x04, IP_ACTIVE_HIGH, IPT_JOYSTICK_UP    | IPF_8WAY | IPF_PLAYER1 )
+ 	PORT_BIT( 0x08, IP_ACTIVE_HIGH, IPT_JOYSTICK_DOWN  | IPF_8WAY | IPF_PLAYER1 )
+-	PORT_DIPNAME( 0x10, 0x10, "Steering type" )
++	PORT_DIPNAME( 0x10, 0x00, "Steering type" )
+ 	PORT_DIPSETTING(    0x10, "Digital" )
+ 	PORT_DIPSETTING(    0x00, "Analogue" )
++
++	PORT_START	/* accelerator pedal */
++	PORT_ANALOG( 0xff, 0x00, IPT_PEDAL, 100, 30, 0x00, 0xff )
++	PORT_START	/* brake pedal */
++	PORT_ANALOG( 0xff, 0x00, IPT_PEDAL2, 100, 30, 0x00, 0xff )
+ INPUT_PORTS_END
+ 
+ INPUT_PORTS_START( topspedu )
+@@ -581,9 +599,9 @@ INPUT_PORTS_START( topspedu )
+ 	PORT_BIT( 0x08, IP_ACTIVE_HIGH, IPT_COIN1 )
+ 	PORT_BIT( 0x10, IP_ACTIVE_LOW,  IPT_SERVICE1 )
+ 	/* Next bit is brake key (active low) for non-cockpit */
+-	PORT_BIT( 0x20, IP_ACTIVE_HIGH, IPT_BUTTON6 | IPF_PLAYER1 )	/* 3 for brake [7 levels] */
+-	PORT_BIT( 0x40, IP_ACTIVE_HIGH, IPT_BUTTON8 | IPF_PLAYER1 )
+-	PORT_BIT( 0x80, IP_ACTIVE_HIGH, IPT_BUTTON2 | IPF_PLAYER1 )	/* main brake key */
++	PORT_BIT( 0x20, IP_ACTIVE_HIGH, IPT_UNUSED )	/* pedal, see pedal_bits */
++	PORT_BIT( 0x40, IP_ACTIVE_HIGH, IPT_UNUSED )	/* pedal, see pedal_bits */
++	PORT_BIT( 0x80, IP_ACTIVE_HIGH, IPT_UNUSED )	/* pedal, see pedal_bits */
+ 
+ 	PORT_START      /* IN1 */
+ 	PORT_BIT( 0x01, IP_ACTIVE_LOW,  IPT_BUTTON3 | IPF_PLAYER1 )	/* nitro */
+@@ -592,9 +610,9 @@ INPUT_PORTS_START( topspedu )
+ 	PORT_BIT( 0x08, IP_ACTIVE_LOW,  IPT_START1 )
+ 	PORT_BIT( 0x10, IP_ACTIVE_LOW, IPT_BUTTON4 | IPF_PLAYER1 | IPF_TOGGLE )	/* gear shift lo/hi */
+ 	/* Next bit is accel key (active low/high, depends on cab DSW) for non-cockpit */
+-	PORT_BIT( 0x20, IP_ACTIVE_HIGH, IPT_BUTTON5 | IPF_PLAYER1 )	/* 3 for accel [7 levels] */
+-	PORT_BIT( 0x40, IP_ACTIVE_HIGH, IPT_BUTTON7 | IPF_PLAYER1 )
+-	PORT_BIT( 0x80, IP_ACTIVE_HIGH, IPT_BUTTON1 | IPF_PLAYER1 )	/* main accel key */
++	PORT_BIT( 0x20, IP_ACTIVE_HIGH, IPT_UNUSED )	/* pedal, see pedal_bits */
++	PORT_BIT( 0x40, IP_ACTIVE_HIGH, IPT_UNUSED )	/* pedal, see pedal_bits */
++	PORT_BIT( 0x80, IP_ACTIVE_HIGH, IPT_UNUSED )	/* pedal, see pedal_bits */
+ 
+ 	PORT_START      /* IN2, unused */
+ 
+@@ -603,16 +621,21 @@ INPUT_PORTS_START( topspedu )
+ 	   an analogue wheel, the user will need to adjust this. */
+ 
+ 	PORT_START	/* continuous steer */
+-	PORT_ANALOG( 0xffff, 0x00, IPT_AD_STICK_X | IPF_PLAYER1, 10, 2, 0xff7f, 0x80)
++	PORT_ANALOG( 0xffff, 0x00, IPT_AD_STICK_X | IPF_CENTER | IPF_PLAYER1, 100, 2, 0xff7f, 0x80)
+ 
+ 	PORT_START      /* fake, allowing digital steer */
+ 	PORT_BIT( 0x01, IP_ACTIVE_HIGH, IPT_JOYSTICK_LEFT  | IPF_8WAY | IPF_PLAYER1 )
+ 	PORT_BIT( 0x02, IP_ACTIVE_HIGH, IPT_JOYSTICK_RIGHT | IPF_8WAY | IPF_PLAYER1 )
+ 	PORT_BIT( 0x04, IP_ACTIVE_HIGH, IPT_JOYSTICK_UP    | IPF_8WAY | IPF_PLAYER1 )
+ 	PORT_BIT( 0x08, IP_ACTIVE_HIGH, IPT_JOYSTICK_DOWN  | IPF_8WAY | IPF_PLAYER1 )
+-	PORT_DIPNAME( 0x10, 0x10, "Steering type" )
++	PORT_DIPNAME( 0x10, 0x00, "Steering type" )
+ 	PORT_DIPSETTING(    0x10, "Digital" )
+ 	PORT_DIPSETTING(    0x00, "Analogue" )
++
++	PORT_START	/* accelerator pedal */
++	PORT_ANALOG( 0xff, 0x00, IPT_PEDAL, 100, 30, 0x00, 0xff )
++	PORT_START	/* brake pedal */
++	PORT_ANALOG( 0xff, 0x00, IPT_PEDAL2, 100, 30, 0x00, 0xff )
+ INPUT_PORTS_END
+ 
+ INPUT_PORTS_START( fullthrl )
+@@ -654,9 +677,9 @@ INPUT_PORTS_START( fullthrl )
+ 	PORT_BIT( 0x08, IP_ACTIVE_HIGH, IPT_COIN1 )
+ 	PORT_BIT( 0x10, IP_ACTIVE_LOW,  IPT_SERVICE1 )
+ 	/* Next bit is brake key (active low) for non-cockpit */
+-	PORT_BIT( 0x20, IP_ACTIVE_HIGH, IPT_BUTTON6 | IPF_PLAYER1 )	/* 3 for brake [7 levels] */
+-	PORT_BIT( 0x40, IP_ACTIVE_HIGH, IPT_BUTTON8 | IPF_PLAYER1 )
+-	PORT_BIT( 0x80, IP_ACTIVE_HIGH, IPT_BUTTON2 | IPF_PLAYER1 )	/* main brake key */
++	PORT_BIT( 0x20, IP_ACTIVE_HIGH, IPT_UNUSED )	/* pedal, see pedal_bits */
++	PORT_BIT( 0x40, IP_ACTIVE_HIGH, IPT_UNUSED )	/* pedal, see pedal_bits */
++	PORT_BIT( 0x80, IP_ACTIVE_HIGH, IPT_UNUSED )	/* pedal, see pedal_bits */
+ 
+ 	PORT_START      /* IN1 */
+ 	PORT_BIT( 0x01, IP_ACTIVE_LOW,  IPT_BUTTON3 | IPF_PLAYER1 )	/* nitro */
+@@ -665,9 +688,9 @@ INPUT_PORTS_START( fullthrl )
+ 	PORT_BIT( 0x08, IP_ACTIVE_LOW,  IPT_START1 )
+ 	PORT_BIT( 0x10, IP_ACTIVE_LOW, IPT_BUTTON4 | IPF_PLAYER1 | IPF_TOGGLE )	/* gear shift lo/hi */
+ 	/* Next bit is accel key (active low/high, depends on cab DSW) for non-cockpit */
+-	PORT_BIT( 0x20, IP_ACTIVE_HIGH, IPT_BUTTON5 | IPF_PLAYER1 )	/* 3 for accel [7 levels] */
+-	PORT_BIT( 0x40, IP_ACTIVE_HIGH, IPT_BUTTON7 | IPF_PLAYER1 )
+-	PORT_BIT( 0x80, IP_ACTIVE_HIGH, IPT_BUTTON1 | IPF_PLAYER1 )	/* main accel key */
++	PORT_BIT( 0x20, IP_ACTIVE_HIGH, IPT_UNUSED )	/* pedal, see pedal_bits */
++	PORT_BIT( 0x40, IP_ACTIVE_HIGH, IPT_UNUSED )	/* pedal, see pedal_bits */
++	PORT_BIT( 0x80, IP_ACTIVE_HIGH, IPT_UNUSED )	/* pedal, see pedal_bits */
+ 
+ 	PORT_START      /* IN2, unused */
+ 
+@@ -676,16 +699,21 @@ INPUT_PORTS_START( fullthrl )
+ 	   an analogue wheel, the user will need to adjust this. */
+ 
+ 	PORT_START	/* continuous steer */
+-	PORT_ANALOG( 0xffff, 0x00, IPT_AD_STICK_X | IPF_PLAYER1, 10, 2, 0xff7f, 0x80)
++	PORT_ANALOG( 0xffff, 0x00, IPT_AD_STICK_X | IPF_CENTER | IPF_PLAYER1, 100, 2, 0xff7f, 0x80)
+ 
+ 	PORT_START      /* fake, allowing digital steer */
+ 	PORT_BIT( 0x01, IP_ACTIVE_HIGH, IPT_JOYSTICK_LEFT  | IPF_8WAY | IPF_PLAYER1 )
+ 	PORT_BIT( 0x02, IP_ACTIVE_HIGH, IPT_JOYSTICK_RIGHT | IPF_8WAY | IPF_PLAYER1 )
+ 	PORT_BIT( 0x04, IP_ACTIVE_HIGH, IPT_JOYSTICK_UP    | IPF_8WAY | IPF_PLAYER1 )
+ 	PORT_BIT( 0x08, IP_ACTIVE_HIGH, IPT_JOYSTICK_DOWN  | IPF_8WAY | IPF_PLAYER1 )
+-	PORT_DIPNAME( 0x10, 0x10, "Steering type" )
++	PORT_DIPNAME( 0x10, 0x00, "Steering type" )
+ 	PORT_DIPSETTING(    0x10, "Digital" )
+ 	PORT_DIPSETTING(    0x00, "Analogue" )
++
++	PORT_START	/* accelerator pedal */
++	PORT_ANALOG( 0xff, 0x00, IPT_PEDAL, 100, 30, 0x00, 0xff )
++	PORT_START	/* brake pedal */
++	PORT_ANALOG( 0xff, 0x00, IPT_PEDAL2, 100, 30, 0x00, 0xff )
+ INPUT_PORTS_END
+ 
+ 
+diff --git a/src/drivers/wecleman.c b/src/drivers/wecleman.c
+index b3f785d..829dfb1 100644
+--- a/src/drivers/wecleman.c
++++ b/src/drivers/wecleman.c
+@@ -832,7 +832,7 @@ INPUT_PORTS_START( wecleman )
+ 	PORT_BIT( 0xf0, IP_ACTIVE_LOW, IPT_UNKNOWN )
+ 
+ 	PORT_START	/* IN2 - DSW A (Coinage) - $140015.b */
+-	PORT_DIPNAME( 0x0f, 0x0f, DEF_STR( Coin_A ) )
++	PORT_DIPNAME( 0x0f, 0x00, DEF_STR( Coin_A ) )
+ 	PORT_DIPSETTING(    0x02, DEF_STR( 4C_1C ) )
+ 	PORT_DIPSETTING(    0x05, DEF_STR( 3C_1C ) )
+ 	PORT_DIPSETTING(    0x08, DEF_STR( 2C_1C ) )
+@@ -867,7 +867,7 @@ INPUT_PORTS_START( wecleman )
+ 	PORT_DIPSETTING(    0x90, DEF_STR( 1C_7C ) )
+ 
+ 	PORT_START	/* IN3 - DSW B (options) - $140017.b */
+-	PORT_DIPNAME( 0x01, 0x01, "Speed Unit" )
++	PORT_DIPNAME( 0x01, 0x00, "Speed Unit" )
+ 	PORT_DIPSETTING(    0x01, "km/h" )
+ 	PORT_DIPSETTING(    0x00, "mph" )
+ 	PORT_DIPNAME( 0x02, 0x02, "Unknown B-1" )	/* single*/
+@@ -892,10 +892,10 @@ INPUT_PORTS_START( wecleman )
+ 	PORT_DIPSETTING(    0x00, DEF_STR( On ) )
+ 
+ 	PORT_START	/* IN4 - Accelerator - $140021.b (0) */
+-	PORT_ANALOG( 0xff, 0, IPT_PEDAL, 30, 10, 0, 0x80 )
++	PORT_ANALOG( 0xff, 0, IPT_PEDAL, 100, 10, 0, 0x40 )	/* the game is at full throttle from 0x40 */
+ 
+ 	PORT_START	/* IN5 - Steering Wheel - $140021.b (2) */
+-	PORT_ANALOG( 0xff, 0x80, IPT_AD_STICK_X | IPF_CENTER, 50, 5, 0, 0xff )
++	PORT_ANALOG( 0xff, 0x80, IPT_AD_STICK_X | IPF_CENTER, 100, 5, 0, 0xff )
+ INPUT_PORTS_END
+ 
+ 
+@@ -922,7 +922,7 @@ INPUT_PORTS_START( hotchase )
+ 	PORT_BIT( 0xf0, IP_ACTIVE_LOW, IPT_UNKNOWN )
+ 
+ 	PORT_START	/* IN2 - DSW 2 (options) - $140015.b */
+-	PORT_DIPNAME( 0x01, 0x01, "Speed Unit" )
++	PORT_DIPNAME( 0x01, 0x00, "Speed Unit" )
+ 	PORT_DIPSETTING(    0x01, "KM" )
+ 	PORT_DIPSETTING(    0x00, "M.P.H." )
+ 	PORT_DIPNAME( 0x02, 0x02, "Unknown 2-1" )	/* single (wheel related)*/
+@@ -948,7 +948,7 @@ INPUT_PORTS_START( hotchase )
+ 	PORT_DIPSETTING(    0x00, DEF_STR( On ) )
+ 
+ 	PORT_START	/* IN3 - DSW 1 (Coinage) - $140017.b */
+-	PORT_DIPNAME( 0x0f, 0x0f, DEF_STR( Coin_A ) )
++	PORT_DIPNAME( 0x0f, 0x00, DEF_STR( Coin_A ) )
+ 	PORT_DIPSETTING(    0x02, DEF_STR( 5C_1C ) )
+ 	PORT_DIPSETTING(    0x04, DEF_STR( 4C_1C ) )
+ 	PORT_DIPSETTING(    0x07, DEF_STR( 3C_1C ) )
+@@ -983,10 +983,10 @@ INPUT_PORTS_START( hotchase )
+ 	PORT_DIPSETTING(    0x00, "1 Coin/99 Credits" )
+ 
+ 	PORT_START	/* IN4 - Accelerator - $140021.b (0) */
+-	PORT_ANALOG( 0xff, 0, IPT_PEDAL, 30, 10, 0, 0x80 )
++	PORT_ANALOG( 0xff, 0x20, IPT_PEDAL, 100, 10, 0x20, 0x80 )	/* the game ignores anything up to 0x20 */
+ 
+ 	PORT_START	/* IN5 - Steering Wheel - $140021.b (2) */
+-	PORT_ANALOG( 0xff, 0x80, IPT_AD_STICK_X | IPF_CENTER, 50, 5, 0, 0xff )
++	PORT_ANALOG( 0xff, 0x80, IPT_AD_STICK_X | IPF_CENTER, 100, 5, 0, 0xff )
+ INPUT_PORTS_END
+ 
+ 
+@@ -1197,8 +1197,8 @@ MACHINE_DRIVER_END
+ ROM_START( wecleman )
+ 
+ 	ROM_REGION( 0x40000, REGION_CPU1, 0 )	/* Main CPU Code */
+-	ROM_LOAD16_BYTE( "602f08.17h", 0x00000, 0x10000, CRC(493b79d3) SHA1(9625e3b65c211d5081d8ed8977de287eff100842) )
+-	ROM_LOAD16_BYTE( "602f11.23h", 0x00001, 0x10000, CRC(6bb4f1fa) SHA1(2cfb7885b42b49dab9892e8dfd54914b64eeab06) )
++	ROM_LOAD16_BYTE( "602g08.17h", 0x00000, 0x10000, CRC(2edf468c) SHA1(6143be7c45a6ab1597207f678602da9ca9d18c6d) )
++	ROM_LOAD16_BYTE( "602g11.23h", 0x00001, 0x10000, CRC(ca5ecb25) SHA1(0aeb3cbbf6f7d7293f25fc6d9f56ee934e0c11ff) )
+ 	ROM_LOAD16_BYTE( "602a09.18h", 0x20000, 0x10000, CRC(8a9d756f) SHA1(12605e86ce29e6300b5400720baac7b0293d9e66) )
+ 	ROM_LOAD16_BYTE( "602a10.22h", 0x20001, 0x10000, CRC(569f5001) SHA1(ec2dd331a279083cf847fbbe71c017038a1d562a) )
+ 
 diff --git a/src/inptport.c b/src/inptport.c
-index 8ea6d52..12c32a7 100644
+index 8ea6d52..2ea5378 100644
 --- a/src/inptport.c
 +++ b/src/inptport.c
 @@ -332,7 +332,7 @@ struct ipd inputport_defaults[] =
@@ -70,7 +454,35 @@ index 8ea6d52..12c32a7 100644
    { (IPT_PEDAL2+IPT_EXTENSION) | IPF_PLAYER1, "P1 Auto Release <Y/N>", SEQ_DEF_1(KEYCODE_Y) },
    { IPT_PEDAL2                 | IPF_PLAYER2, "P2 Pedal 2",     SEQ_DEF_1(JOYCODE_2_BUTTON5) },
    { (IPT_PEDAL2+IPT_EXTENSION) | IPF_PLAYER2, "P2 Auto Release <Y/N>", SEQ_DEF_1(KEYCODE_Y) },
-@@ -1316,6 +1316,51 @@ ScanJoysticks( struct InputPort *in )
+@@ -708,6 +708,18 @@ static void toggle_state_copy(int restore)
+ static void toggle_state_presave(void)  { toggle_state_copy(0); }
+ static void toggle_state_postload(void) { toggle_state_copy(1); }
+ 
++/* A toggled button (a low/high gear) starts each game where the driver puts it, not where
++   the last one left it. Switches such as Service Mode are still remembered. */
++static void reset_toggle_buttons(void)
++{
++	const struct InputPort *def = Machine->input_ports_default;
++	struct InputPort *in = Machine->input_ports;
++
++	for (; in->type != IPT_END; in++, def++)
++		if ((in->type & IPF_TOGGLE) && (in->type & ~IPF_MASK) >= IPT_BUTTON1 && (in->type & ~IPF_MASK) <= IPT_BUTTON10)
++			in->default_value = def->default_value;
++}
++
+ int load_input_port_settings(void)
+ {
+ 	config_file *cfg;
+@@ -743,6 +755,8 @@ getout:
+ 		config_close(cfg);
+ 	}
+ 
++	reset_toggle_buttons();
++
+ 	/* All analog ports need initialization */
+ 	{
+ 		int i;
+@@ -1316,6 +1330,51 @@ ScanJoysticks( struct InputPort *in )
  	}
  } /* ScanJoysticks */
  
@@ -80,7 +492,7 @@ index 8ea6d52..12c32a7 100644
 +
 +static int start_coin_game(void)
 +{
-+	static const char *const games[] = { "finallap", "finalap2", "finalap3", "chasehq" };
++	static const char *const games[] = { "finallap", "finalap2", "finalap3", "chasehq", "contcirc", "topspeed" };
 +	const struct GameDriver *d = Machine->gamedrv;
 +	int i;
 +
@@ -122,7 +534,7 @@ index 8ea6d52..12c32a7 100644
  void update_input_ports(void)
  {
  	int port,ib;
-@@ -1347,6 +1392,7 @@ profiler_mark(PROFILER_INPUT);
+@@ -1347,6 +1406,7 @@ profiler_mark(PROFILER_INPUT);
  	}
  
  	ScanJoysticks( in ); /* populates mJoyCurrent[] */
@@ -130,7 +542,7 @@ index 8ea6d52..12c32a7 100644
  
  	/* scan all the input ports */
  	port = 0;
-@@ -1405,7 +1451,7 @@ profiler_mark(PROFILER_INPUT);
+@@ -1405,7 +1465,7 @@ profiler_mark(PROFILER_INPUT);
  				{
  					InputSeq* seq;
  					seq = input_port_seq(in);

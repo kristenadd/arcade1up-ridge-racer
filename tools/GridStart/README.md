@@ -310,7 +310,11 @@ Start comes back to the front, it resets the bridge to the default.
 | PlayStation (`system.json`) | gas and brake `[]`, lever down (shift up) `R`, lever up (shift down) `L`, VIEW `X`, LIVE `A`, no wheel D-pad, `wheel_modes` (LIVE + VIEW changes the steering response) | the neGcon reads twist and I/II from the sticks; neGcon A and B are RetroPad A and X |
 | Atari `roadblst.json` | gas and brake `[]` (gas is the right stick), VIEW `A`, shifter `Y`, no wheel D-pad | `mame2003_plus_dial` reads the gas from the right stick; the gun is A and the special weapon Y, so the default gas (A + R2) fired the gun |
 | Namco's Final Laps (on each game, since the system also lists games with other controls) | gas and brake `[]` (both are the right stick), shifter and VIEW `B`, no wheel D-pad | `mame2003_plus_wheel` reads both pedals from the right stick; the gear is one low/high toggle on B |
+| Namco `Final Lap R.json` | the same, but shifter and VIEW `R` | `fbneo_namcofl` has the gear on R |
 | Taito `Chase HQ.json` | gas `B`, brake `A`, shifter `X`, VIEW `Y` (turbo), no wheel D-pad or pedal stick | MAME's buttons 1 to 4; the pedals are on/off, as in the game's driver |
+| Konami (`system.json`) | gas `[]` (the right stick), brake `A`, shifter and VIEW `Y`, no wheel D-pad | `mame2003_plus_wheel` reads the gas from the right stick; the brake is on/off and the gear one low/high toggle |
+| Taito `Continental Circus.json` | gas and brake `[]` (both are the right stick), shifter and VIEW `X`, no wheel D-pad | the same core; the gear is one low/high toggle on X |
+| Taito `Top Speed.json` | the same, but VIEW `Y` | Y is the nitro |
 | Outrun `smgp.json` | gas `R2`, brake `L2`, lever down (shift up) `R`, lever up (shift down) `L`, no wheel D-pad or pedal stick | FBNeo's Super Monaco GP (`smgpd`, which needs its own `config/FinalBurn Neo/smgpd.opt` for full speed); the pedals are on/off |
 | Naomi `crzytaxi.json` | shift up `UP`, shift down `DOWN`, no wheel D-pad | Flycast reads Drive/Reverse from D-pad Up/Down |
 | Naomi, 18 Wheeler | gas `R2`, brake `L2`, lever up `A` (low/high), lever down `Y` (reverse), VIEW `DOWN`, LIVE `B` (horn), no wheel D-pad or pedal stick | the Naomi's buttons 2, 3 and 1; free play is on, so LIVE needn't be the coin |
@@ -490,7 +494,8 @@ open `Download/retroarch-cores`, and install each core in turn:
 | `fbneo` | Out Run, Turbo Out Run, Rad Mobile, Super Monaco GP, Pole Position I and II |
 | `mame2003_plus` | none since 2026-12-25 (Hard Drivin' and Race Drivin' are a native port, `io.github.harddrivin`) |
 | `mame2003_plus_dial` | RoadBlasters (built by `downloads/mame2003-plus-android/build.sh`) |
-| `mame2003_plus_wheel` | Final Lap 1, 2 and 3, Chase H.Q. (built by the same script) |
+| `mame2003_plus_wheel` | Final Lap 1, 2 and 3, Chase H.Q., Continental Circus, Top Speed, WEC Le Mans 24, Hot Chase (built by the same script) |
+| `fbneo_namcofl` | Final Lap R (built by `downloads/fbneo-namcofl-android/build.sh`; needs `namcoc75.zip` beside `finalapr.zip`) |
 | `flycast` | Naomi (18 Wheeler, Initial D Arcade Stage 1 and 2) and 18 Wheeler on the Dreamcast |
 | `flycast_lite` | Naomi (Crazy Taxi) and the other Dreamcast games (built by `downloads/flycast-lite-android/build.sh`) |
 | `pcsx_rearmed` | PlayStation |

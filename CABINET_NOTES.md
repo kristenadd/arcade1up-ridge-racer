@@ -702,7 +702,7 @@ Tested on the cabinet with injected input and screenshots, not yet with the real
 | Final Lap | about 37 fps | 63.6, racing | `mame2003_plus_wheel` |
 | Final Lap 2 | about 37 fps | 63.6, racing | `mame2003_plus_wheel` |
 | Final Lap 3 | 35-43 fps | 63.6, racing (as `finalp3a`) | `mame2003_plus_wheel` |
-| Final Lap R | no driver | no driver | hidden |
+| Final Lap R | no driver in the stock core; 63.6 on our build, racing | no driver | `fbneo_namcofl` |
 | Super Monaco GP | **63.6** with the decrypted set and Cyclone; 50-55 otherwise | 54-56 in a race | `fbneo`, set `smgpd` |
 | Chase H.Q. | mostly 63.6, dips to 61, one CPU core full | 63.6, about 60% of a core | `mame2003_plus_wheel` |
 
@@ -710,7 +710,13 @@ Tested on the cabinet with injected input and screenshots, not yet with the real
 - **Super Monaco GP needs a decrypted set plus FBNeo's Cyclone CPU core.** Grid Start runs `smgpd` (World, Rev B), and `config/FinalBurn Neo/smgpd.opt`, a copy of `FinalBurn Neo.opt` with `fbneo-cyclone = "enabled"`, turns Cyclone on for that game only. It held 63.6 fps for a whole qualifying lap and in the demo's race with other cars, at 86-89% of a core. Without Cyclone the same set does 54. Cyclone gives a black screen on the encrypted `smgp`.
   - All 13 added versions run. Decrypted, with Cyclone, 63.6 fps: `smgpd`, `smgp5d`, `smgp6d`, `smgpjd`, `smgpu1d`, `smgpu2d`. Encrypted, 49-55 fps: `smgp5`, `smgp6`, `smgpj`, `smgpja`, `smgpu`, `smgpu1`, `smgpu2`. The US ones show km/h too.
   - MAME 2003-Plus has only `smgp`, and wants the two decrypted chips from `smgpd.zip` inside `smgp.zip`; the cabinet's `smgp.zip` has them added. FBNeo's `smgpd` also needs `smgp.zip` beside it. The other versions aren't on the cabinet.
-- **Final Lap R** runs on Namco System FL, which neither core emulates.
+- **Final Lap R (added 2026-12-26)** runs on Namco System FL, which neither stock core emulates, so it has its own small FBNeo core, `fbneo_namcofl`: `downloads/fbneo-namcofl-android/` has the patch (a new driver, `d_namcofl.cpp`, on FBNeo's existing chips) and build script. The stock `fbneo` core is untouched.
+  - ROMs: `finalapr.zip` (World, Rev B) with `namcoc75.zip` beside it. The other three sets, `finalapr1`, `finalaprj` and `finalaprj1`, also race on the Mac build; they aren't on the cabinet.
+  - Speed: without a screen it ran at 44 fps at first and 88-100 now, slowest race frame 11.9 ms of the panel's 15.7. In RetroArch the game's clock ran 7.80 s in 7.32 s, which is the full 63.6, with the emulation thread at 72% of a core. The gain came from working out the C75's timers only when one is due, a tighter i960 loop, and skipping both chips' waiting loops (about 65% of what they ran). Pictures and sound were byte-identical to the slow build in a race and the demo.
+  - Differences from stock FBNeo: no analog dead zone (stock ignores the first fifth of the wheel and pedals), both pedals on the right stick, START is a coin plus the gas, and the sound is 4x louder, since the game mixes far below the others.
+  - The gear is one low/high toggle on RetroPad R (B on the other Final Laps).
+  - Free play is on: test menu setting, saved in `saves/FinalBurn Neo/fbneo/finalapr.fs` (copy: `finalapr-freeplay.fs`).
+  - Tested on the cabinet with injected input: steering both ways, gas, brake, gear, START + LIVE. Not yet with the real wheel, and the sound hasn't been heard, only measured.
 - **`mame2003_plus_wheel`** (`downloads/mame2003-plus-android/wheel-games.patch`, applied after `dial-steering.patch`): the stock core steers the Final Laps as a dial, so Final Lap was all-or-nothing and Final Lap 3 never re-centred. The wheel is now a paddle. Final Lap's centre is 0x7f; Final Lap 2 and 3 read it as signed, with 0 straight ahead, and spin on the grid if given 0x7f. Both pedals are analog on the right stick.
 - **Chase H.Q.:** the patch makes the gear button change gear on each press, starting in low. Holding it was the only way before. Standing starts: 195 km/h in low against 37 in high after the same time. Turbo and brake work.
 - `finalap2.nv` and `finalp3a.nv`, the factory settings from the ROM zips, were added to MAME 2003-Plus's `nvram` folder.
@@ -723,6 +729,26 @@ Tested on the cabinet with injected input and screenshots, not yet with the real
   - Super Monaco GP: ADVERTIZE SOUND in the test menu, now on, saved in `saves/FinalBurn Neo/fbneo/smgpd.fs`. Hold START to open the menu; START moves, holding it selects, the lever changes.
   - Final Lap and Final Lap 2: no such setting in their menus, and silent for the 45 seconds measured.
 - Grid Start has new Namco and Taito systems, after Atari. Super Monaco GP is last under Out Run.
+
+### WEC Le Mans 24, Hot Chase, Continental Circus and Top Speed (2026-12-27)
+
+All four run on `mame2003_plus_wheel`, started from Grid Start: the first two in a new Konami system, the others in Taito. Tested on the cabinet with injected input and screenshots, not yet with the real wheel, and the sound was measured, not heard.
+
+| Game | Set | In RetroArch, racing | Emulation thread | Controls |
+|---|---|---|---|---|
+| WEC Le Mans 24 | `wecleman` | 63.6 fps | about half a core | analog gas, on/off brake |
+| Hot Chase | `hotchase` | 63.6 fps | about half a core | analog gas, on/off brake |
+| Continental Circus | `contcirc` | 63.6 fps | about 70% | analog gas and brake |
+| Top Speed | `topspeed` | 63.6 fps | 69-82% | analog gas and brake, VIEW is the nitro |
+
+- The first three were measured in RetroArch before the core was tuned (below), so they have more room now. One Top Speed run of several had seven frames shown late, averaging 63.46; the repeats had none. Only the start of each game was raced, not the later stages.
+- **ROM sets:** the supplied `wecleman.zip` (program chips `602g08`/`602g11`, its self test says 2.01) and `contcirc.zip` (`b33-xx.ic26`, e7c1d1fa) are other revisions than the core's, which refuses them. The patch lists the supplied chips instead, so the older `wecleman` and `contcirc` sets no longer load.
+- **Pedals:** Continental Circus and Top Speed read each pedal as three bits of Gray code, eight steps, which the stock core left as separate buttons. WEC Le Mans is at full throttle from half the pedal's range and Hot Chase ignores the first quarter, so both are scaled to use the whole pedal.
+- **Settings:** WEC Le Mans and Hot Chase are on free play and mph, set as the driver's defaults. Continental Circus and Top Speed have neither setting, so START also inserts the coin; they show km/h. After START, Continental Circus waits for the gas.
+- **Gear:** the core saved a toggled gear on quitting, so a game left in high started the next race in high. All the games on this core now start in their default gear. Service Mode is still remembered.
+- **Tuned build:** `-O3 -mcpu=cortex-a53` made Top Speed about 20% faster (without a screen, 99th percentile frame 13.1 to 10.4 ms, of the panel's 15.7). Sampled frames of seven games on this core were identical before and after.
+- Hot Chase's power-on test takes about 18 seconds; START does nothing until it's over.
+- The core before this is in `downloads/mame2003-plus-android/cabinet-backup-2026-12-27/`.
 
 ## 18. A background for each game in Grid Start (2026-12-25)
 

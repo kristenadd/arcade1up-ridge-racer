@@ -81,6 +81,16 @@ POLEPOS_CONTROLS = {"name": "Pole Position", "wheel_scale": 0.5, "wheel_curve": 
 # position and both pedals are analog, on the right stick. The gear is one low/high toggle, on B.
 FINALLAP_CONTROLS = {"name": "Final Lap", "gas": [], "brake": [], "shift_up": ["B"], "shift_down": ["B"],
                      "view": ["B"], "wheel_dpad": False, "pedal_stick": True}
+# Final Lap R is on its own FBNeo build (downloads/fbneo-namcofl-android), where the gear is on R.
+FINALLAPR_CONTROLS = {**FINALLAP_CONTROLS, "name": "Final Lap R", "shift_up": ["R"], "shift_down": ["R"], "view": ["R"]}
+
+# Konami's WEC Le Mans 24 and Hot Chase, on the same core: the wheel and gas are analog, the brake is on/off
+# (button 2, RetroPad A) as in the arcade, and the gear is one low/high toggle on button 3 (RetroPad Y).
+KONAMI_CONTROLS = {"name": "Konami", "gas": [], "brake": ["A"], "shift_up": ["Y"], "shift_down": ["Y"],
+                   "view": ["Y"], "wheel_dpad": False, "pedal_stick": True}
+# Taito's Continental Circus and Top Speed: wheel, gas and brake are analog; the gear toggle is button 4 (RetroPad X).
+TAITO_CONTROLS = {"name": "Continental Circus", "gas": [], "brake": [], "shift_up": ["X"], "shift_down": ["X"],
+                  "view": ["X"], "wheel_dpad": False, "pedal_stick": True}
 
 # Naomi buttons 1 and 2 (RetroPad B and A) are gear up and gear down, D-pad Down the view button. The gate
 # is inverted: the "shift_up" key is the lever pushed up, which shifts DOWN.
@@ -198,6 +208,9 @@ SYSTEMS_REST = {
     "Atari": {"order": 6, "subtitle": "FBNeo / MAME 2003-Plus", "launcher": "retroarch", "cabinet": "",
               "vars": {"romdir": "${ra_roms}/arcade", "core": "fbneo"}},
     # Listed after Atari: the same order, then by name.
+    "Konami": {"order": 6, "subtitle": "MAME 2003-Plus", "launcher": "retroarch", "cabinet": "",
+               "vars": {"romdir": "${ra_roms}/arcade", "core": "mame2003_plus_wheel"},
+               "launch": {"controls": KONAMI_CONTROLS}},
     # It also lists copies of other systems' games (COPIES), so the Final Laps' controls are on the games:
     # on the system they'd be merged into the copies too.
     "Namco": {"order": 6, "subtitle": "FBNeo / MAME 2003-Plus", "launcher": "retroarch", "cabinet": "",
@@ -631,9 +644,29 @@ GAMES = {
         # The World Rev C set, renamed to what MAME 2003-Plus calls it (CABINET_NOTES.md section 17).
         "Final Lap 3": {"title": "Final Lap 3", "subtitle": "Namco · 1992", "order": 1992, "vars": {"set": "finalp3a"},
                         "launch": {"controls": FINALLAP_CONTROLS}},
-        # Hidden: neither FBNeo nor MAME 2003-Plus has its board (Namco System FL).
-        "Final Lap R": {"title": "Final Lap R", "subtitle": "Namco · 1993", "order": 1993, "hidden": True,
-                        "vars": {"set": "finalapr"}, "launch": {"controls": FINALLAP_CONTROLS}},
+        # Stock FBNeo and MAME 2003-Plus don't have its board (Namco System FL); needs namcoc75.zip beside it.
+        "Final Lap R": {"title": "Final Lap R", "subtitle": "Namco · 1993", "order": 1993,
+                        "vars": {"set": "finalapr", "core": "fbneo_namcofl"}, "launch": {"controls": FINALLAPR_CONTROLS}},
+        # Dirt Dash runs as a native port (its own app, namco22-decompile's docs/ANDROID.md), at the panel's rate.
+        "Dirt Dash": {"title": "Dirt Dash", "subtitle": "Namco · 1995 · native port", "order": 1995,
+                      "launcher": "app", "vars": {"package": "com.kaddington.dirtdash"},
+                      "launch": {"activity": "com.kaddington.namco22.GameActivity",
+                                 "extras": {"difficulty": "${difficulty}", "free_play": "${free_play}"},
+                                 "flags": ["clear_task"]},
+                      # The game's own operator settings: difficulty A-D (B from the factory), and free play.
+                      "options": [
+                          {"id": "difficulty", "label": "Difficulty", "default": "1",
+                           "values": [{"label": "Easy", "value": "0"}, {"label": "Normal", "value": "1"},
+                                      {"label": "Hard", "value": "2"}, {"label": "Hardest", "value": "3"}]},
+                          {"id": "free_play", "label": "Free play", "default": "1",
+                           "values": [{"label": "On", "value": "1", "vars": {"coin": ""}},
+                                      {"label": "Off", "value": "0", "vars": {"coin": "Insert coin (2 to play)"}}]},
+                      ],
+                      "splash": {"gas": "Gas / start", "start": "View / select", "view": "View / select", "live": "${coin}"}},
+    },
+    "Konami": {
+        "WEC Le Mans 24": {"title": "WEC Le Mans 24", "subtitle": "Konami · 1986", "order": 1986, "vars": {"set": "wecleman"}},
+        "Hot Chase": {"title": "Hot Chase", "subtitle": "Konami · 1988", "order": 1988, "vars": {"set": "hotchase"}},
     },
     "Taito": {
         # MAME's buttons 1-4 (RetroPad B, A, Y, X) are gas, brake, turbo and the low/high gear toggle.
@@ -641,6 +674,11 @@ GAMES = {
                      "launch": {"controls": {"name": "Chase H.Q.", "gas": ["B"], "brake": ["A"],
                                              "shift_up": ["X"], "shift_down": ["X"], "view": ["Y"],
                                              "wheel_dpad": False, "pedal_stick": False}}},
+        "Continental Circus": {"title": "Continental Circus", "subtitle": "Taito · 1987", "order": 2,
+                               "vars": {"set": "contcirc"}, "launch": {"controls": TAITO_CONTROLS}},
+        # VIEW is the nitro (button 3, RetroPad Y).
+        "Top Speed": {"title": "Top Speed", "subtitle": "Taito · 1987", "order": 3, "vars": {"set": "topspeed"},
+                      "launch": {"controls": {**TAITO_CONTROLS, "name": "Top Speed", "view": ["Y"]}}},
     },
     "Dreamcast": {
         # Flycast Lite draws none of its on-screen text, so it stays on the stock core.
