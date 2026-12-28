@@ -1,0 +1,243 @@
+diff --git a/src/burn/drv/sega/d_xbrd.cpp b/src/burn/drv/sega/d_xbrd.cpp
+index c41de13..043a41c 100644
+--- a/src/burn/drv/sega/d_xbrd.cpp
++++ b/src/burn/drv/sega/d_xbrd.cpp
+@@ -1,5 +1,6 @@
+ #include "sys16.h"
+ #include "segapcm.h"
++#include "wheel_motor.h"
+ 
+ /*====================================================
+ Input defs
+@@ -3425,6 +3426,64 @@ static UINT8 SmgpProcessAnalogControls(UINT16 value)
+ 	return 0;
+ }
+ 
++// The game's steering wheel motor, for the Arcade1Up Ridge Racer cabinet's. In a race the game sends one
++// byte a frame, in turns how stiff the wheel is (0x40-0x7f) and what shakes it (0x80-0xbf: bits 4 and 5
++// are the wheel's weight in a bend, the low four are below). It sends none of either in the demo.
++static INT32 SmgpShake = 0;		// what shakes it now
++static INT32 SmgpShakeTime = 0;	// for how many frames
++static INT32 SmgpKick = 0;		// a jolt that has to outlast the game's own, which can be two frames
++static INT32 SmgpKickTime = 0;
++
++static void SmgpKickStart(INT32 nForce, INT32 nTime)
++{
++	SmgpKick = nForce;
++	SmgpKickTime = nTime;
++}
++
++static void SmgpWheelReset()
++{
++	SmgpShake = SmgpShakeTime = SmgpKick = SmgpKickTime = 0;
++	wheel_motor_force(0);
++}
++
++static void SmgpWheelWrite(UINT8 d)
++{
++	if ((d & 0xc0) == 0x80) {
++		INT32 nShake = d & 0x0f;
++		if (nShake != SmgpShake) {
++			SmgpShake = nShake;
++			SmgpShakeTime = 0;
++			if (nShake == 5 || nShake == 6) SmgpKickStart(190, 10);	// touched a wall on the left or right
++			if (nShake == 8 || nShake == 9) SmgpKickStart(230, 14);	// hit another car
++		}
++	} else if ((d & 0xc0) != 0x40) {	// not in a race
++		SmgpWheelReset();
++		return;
++	}
++
++	INT32 nForce = 0;
++	switch (SmgpShake) {
++		case 0: break;
++		case 1: case 2: nForce = 110; break;	// a wheel on the kerb
++		case 3: case 4: nForce = 130; break;
++		case 7: nForce = 150; break;			// rough ground, and a gear change
++		default:
++			if (SmgpShake >= 10) {				// a spin or a crash: the blow, then less and less
++				nForce = SmgpShakeTime < 8 ? 255 : 180 - SmgpShakeTime;
++				if (nForce < 0) nForce = 0;
++			}
++			break;
++	}
++	if (SmgpShake) SmgpShakeTime++;
++
++	if (SmgpKickTime) {
++		SmgpKickTime--;
++		if (nForce < SmgpKick) nForce = SmgpKick;
++	}
++
++	wheel_motor_force(nForce);
++}
++
+ static INT32 SmgpInit()
+ {
+ 	XBoardSetResolution();
+@@ -3435,6 +3494,8 @@ static INT32 SmgpInit()
+ 
+ 	if (!nRet) {
+ 		System16RoadPriority = 0;
++		SmgpWheelReset();
++		iochip_custom_write[0][1] = SmgpWheelWrite;
+ 	}
+ 
+ 	return nRet;
+@@ -3475,6 +3536,8 @@ static INT32 ThndrbldInit()
+ 
+ static INT32 XBoardExit()
+ {
++	if (iochip_custom_write[0][1] == SmgpWheelWrite) SmgpWheelReset();
++
+ 	memset(iochip_regs, 0, sizeof(iochip_regs));
+ 
+ 	for (INT32 i = 0; i < 8; i++) {
+diff --git a/src/burn/drv/sega/wheel_motor.c b/src/burn/drv/sega/wheel_motor.c
+new file mode 100644
+index 0000000..9d0e7d7
+--- /dev/null
++++ b/src/burn/drv/sega/wheel_motor.c
+@@ -0,0 +1,36 @@
++/* Sends the wheel's shaking to the cabinet's Wheel Bridge app (RidgeRacer/tools/WheelBridge,
++   MotorLink.java) as 4 bytes over UDP on this machine: 'W', 'M', 1 (the version), force.
++   An emulator core can't ask for the motor itself: that takes a bound Android service. */
++#include <sys/types.h>
++#include <sys/socket.h>
++#include <netinet/in.h>
++#include <arpa/inet.h>
++#include <fcntl.h>
++#include <string.h>
++#include "wheel_motor.h"
++
++#define WHEEL_MOTOR_PORT 55410
++
++void wheel_motor_force(int force)
++{
++	static int sock = -1, failed, last;
++	struct sockaddr_in to;
++	unsigned char msg[4];
++
++	if (failed || (force == 0 && last == 0)) return;	/* nothing to say */
++	if (sock < 0)
++	{
++		sock = socket(AF_INET, SOCK_DGRAM, 0);
++		if (sock < 0) { failed = 1; return; }
++		fcntl(sock, F_SETFL, O_NONBLOCK);
++		fcntl(sock, F_SETFD, FD_CLOEXEC);
++	}
++	last = force;
++	msg[0] = 'W'; msg[1] = 'M'; msg[2] = 1;
++	msg[3] = force < 0 ? 0 : force > 255 ? 255 : force;
++	memset(&to, 0, sizeof(to));
++	to.sin_family = AF_INET;
++	to.sin_port = htons(WHEEL_MOTOR_PORT);
++	to.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
++	sendto(sock, msg, sizeof(msg), 0, (struct sockaddr *)&to, sizeof(to));	/* off the cabinet nobody listens */
++}
+diff --git a/src/burn/drv/sega/wheel_motor.h b/src/burn/drv/sega/wheel_motor.h
+new file mode 100644
+index 0000000..08a5111
+--- /dev/null
++++ b/src/burn/drv/sega/wheel_motor.h
+@@ -0,0 +1,10 @@
++#ifndef WHEEL_MOTOR_H
++#define WHEEL_MOTOR_H
++/* Arcade1Up Ridge Racer cabinet: how hard the wheel should shake now, 0 (not at all) to 255.
++   Call it once a frame while a race is on. The Wheel Bridge app drives the motor; it sets the
++   strength the player chose, lets a jolt fade, and stops by itself when no more calls come. */
++#ifdef __cplusplus
++extern "C"
++#endif
++void wheel_motor_force(int force);
++#endif
+diff --git a/src/burner/libretro/Makefile.sega16 b/src/burner/libretro/Makefile.sega16
+new file mode 100644
+index 0000000..b894602
+--- /dev/null
++++ b/src/burner/libretro/Makefile.sega16
+@@ -0,0 +1,69 @@
++# For the Arcade1Up Ridge Racer cabinet, with the wheel's motor. SUBSET isn't defined, so the core keeps
++# the name FinalBurn Neo, and with it the same options and saves as the full one.
++# Drivers, cpus and devices for Super Monaco GP: Sega's X Board, and the boards that share its code
++SOURCES_C += $(FBNEO_BURN_SND_DIR)/fm.c \
++	$(M68K_CPU_DIR)/m68kcpu.c \
++	$(M68K_CPU_DIR)/m68kops.c \
++	$(FBNEO_BURN_SND_DIR)/ay8910.c \
++	$(FBNEO_BURN_SND_DIR)/ymdeltat.c \
++	$(FBNEO_BURN_SND_DIR)/ym2151.c \
++	$(FBNEO_BURN_SND_DIR)/ym2413.c \
++	$(FBNEO_BURN_DRIVERS_DIR)/sega/wheel_motor.c
++
++ifeq ($(USE_CYCLONE), 1)
++	FBNEO_DEFINES	+= -DUSE_CYCLONE
++	INCLUDE_DIRS	+= $(FBNEO_CPU_DIR)/cyclone
++	SOURCES_S		+= $(FBNEO_CPU_DIR)/cyclone/Cyclone.S
++	SOURCES_CXX		+= $(FBNEO_CPU_DIR)/c68000_intf.cpp
++	CFLAGS			+= -fno-optimize-sibling-calls -funsafe-math-optimizations -fsingle-precision-constant
++	CXXFLAGS		+= -fno-optimize-sibling-calls -funsafe-math-optimizations -fsingle-precision-constant
++else
++	SOURCES_CXX		+= $(FBNEO_CPU_DIR)/m68000_intf.cpp
++endif
++
++SOURCES_CXX += $(FBNEO_BURN_DIR)/tiles_generic.cpp \
++	$(FBNEO_CPU_DIR)/z80_intf.cpp \
++	$(Z80_CPU_DIR)/z80.cpp \
++	$(Z80_CPU_DIR)/z80ctc.cpp \
++	$(Z80_CPU_DIR)/z80daisy.cpp \
++	$(Z80_CPU_DIR)/z80pio.cpp \
++	$(FBNEO_BURN_SND_DIR)/burn_ost.cpp \
++	$(FBNEO_BURN_SND_DIR)/samples.cpp \
++	$(FBNEO_BURN_SND_DIR)/burn_ym2151.cpp \
++	$(FBNEO_BURN_SND_DIR)/segapcm.cpp \
++	$(FBNEO_BURN_DIR)/burn_bitmap.cpp \
++	$(FBNEO_BURN_DIR)/burn_shift.cpp \
++	$(FBNEO_BURN_DIR)/tilemap_generic.cpp \
++	$(I8039_CPU_DIR)/i8039.cpp \
++	$(I8051_CPU_DIR)/mcs51.cpp \
++	$(FBNEO_BURN_SND_DIR)/dac.cpp \
++	$(FBNEO_BURN_SND_DIR)/upd7759.cpp \
++	$(FBNEO_BURN_SND_DIR)/rf5c68.cpp \
++	$(FBNEO_BURN_SND_DIR)/msm6295.cpp \
++	$(FBNEO_BURN_SND_DIR)/burn_ym2203.cpp \
++	$(FBNEO_BURN_SND_DIR)/burn_ym2413.cpp \
++	$(FBNEO_BURN_SND_DIR)/burn_ym2608.cpp \
++	$(FBNEO_BURN_SND_DIR)/burn_ym2610.cpp \
++	$(FBNEO_BURN_SND_DIR)/burn_ym2612.cpp \
++	$(FBNEO_BURN_DEVICES_DIR)/8255ppi.cpp \
++	$(FBNEO_BURN_DEVICES_DIR)/joyprocess.cpp \
++	$(FBNEO_BURN_DEVICES_DIR)/mc8123.cpp \
++	$(FBNEO_BURN_DEVICES_DIR)/resnet.cpp \
++	$(FBNEO_BURN_DRIVERS_DIR)/sega/d_hangon.cpp \
++	$(FBNEO_BURN_DRIVERS_DIR)/sega/d_outrun.cpp \
++	$(FBNEO_BURN_DRIVERS_DIR)/sega/d_sys16a.cpp \
++	$(FBNEO_BURN_DRIVERS_DIR)/sega/d_sys16b.cpp \
++	$(FBNEO_BURN_DRIVERS_DIR)/sega/d_sys18.cpp \
++	$(FBNEO_BURN_DRIVERS_DIR)/sega/d_ybrd.cpp \
++	$(FBNEO_BURN_DRIVERS_DIR)/sega/fd1089.cpp \
++	$(FBNEO_BURN_DRIVERS_DIR)/sega/fd1094.cpp \
++	$(FBNEO_BURN_DRIVERS_DIR)/sega/fd1094_intf.cpp \
++	$(FBNEO_BURN_DRIVERS_DIR)/sega/genesis_vid.cpp \
++	$(FBNEO_BURN_DRIVERS_DIR)/sega/sega_315_5195.cpp \
++	$(FBNEO_BURN_DRIVERS_DIR)/sega/sys16_fd1094.cpp \
++	$(FBNEO_BURN_DRIVERS_DIR)/sega/sys16_gfx.cpp \
++	$(FBNEO_BURN_DRIVERS_DIR)/sega/sys16_run.cpp \
++	$(FBNEO_BURN_DRIVERS_DIR)/sega/d_xbrd.cpp
++
++CFLAGS += -DSUPPORT_SPLIT_DRIVER -DBUILD_SEGA
++CXXFLAGS += -DSUPPORT_SPLIT_DRIVER -DBUILD_SEGA
+diff --git a/src/burner/libretro/jni/Android.mk b/src/burner/libretro/jni/Android.mk
+index edba6fe..8493a14 100644
+--- a/src/burner/libretro/jni/Android.mk
++++ b/src/burner/libretro/jni/Android.mk
+@@ -34,7 +34,11 @@ SOURCES_CXX :=
+ FBNEO_DEFINES :=
+ 
+ include $(LOCAL_PATH)/../Makefile.common
++ifeq ($(SUBSET),)
+ include $(LOCAL_PATH)/../Makefile.all
++else
++include $(LOCAL_PATH)/../Makefile.$(SUBSET)
++endif
+ 
+ COMMON_FLAGS := -DUSE_SPEEDHACKS -D__LIBRETRO__ -DANDROID -Wno-write-strings -DLSB_FIRST $(FBNEO_DEFINES)
+ 

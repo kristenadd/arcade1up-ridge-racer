@@ -618,11 +618,15 @@ GAMES = {
                                      {"label": "Normal", "value": "normal"}, {"label": "Strong", "value": "strong"}]},
                      ]},
         # The decrypted set: full speed with FBNeo's Cyclone CPU core, which its own options file
-        # turns on (CABINET_NOTES.md section 17). The pedals are digital. The lever pulled down shifts up.
-        "smgp": {"title": "Super Monaco GP", "subtitle": "Sega · 1989", "order": 7, "vars": {"set": "smgpd"},
+        # turns on (CABINET_NOTES.md section 17), on our own build of FBNeo
+        # (downloads/fbneo-sega16-android), which drives the wheel's motor. The pedals are digital.
+        # The lever pulled down shifts up.
+        "smgp": {"title": "Super Monaco GP", "subtitle": "Sega · 1989", "order": 7,
+                 "vars": {"set": "smgpd", "core": "fbneo_sega16"},
                  "launch": {"controls": {"name": "Super Monaco GP", "gas": ["R2"], "brake": ["L2"],
                                          "shift_up": ["L"], "shift_down": ["R"], "view": [],
-                                         "wheel_dpad": False, "pedal_stick": False}}},
+                                         "wheel_dpad": False, "pedal_stick": False, "rumble": "${rumble}"}},
+                 "options": [BRIDGE_RUMBLE]},
     },
     "Settings": {
         # RetroArch with no core or ROM opens its menu, using the cabinet's config.

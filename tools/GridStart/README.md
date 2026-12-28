@@ -286,7 +286,8 @@ Start comes back to the front, it resets the bridge to the default.
   gives; a `wheel_curve` above 1 is gentler near the centre; `wheel_min` is the
   stick value just off centre, to skip a core's own dead zone. Defaults: 1, 1, 0.
 - `rumble` (Wheel Bridge 0.5): wheel feedback, `off`, `weak`, `normal` or `strong`, for
-  games whose core sends it (so far WEC Le Mans 24, Hot Chase, Chase H.Q., Top Speed and Continental Circus).
+  games whose core sends it (so far WEC Le Mans 24, Hot Chase, Chase H.Q., Top Speed,
+  Continental Circus and Super Monaco GP).
 - `wheel_modes` (Wheel Bridge 0.4): `true` lets LIVE + VIEW step through the steering
   responses while the game runs, with the new one's name shown at the top of the screen: Linear, Gentle, Quadratic,
   Cubic, then Linear and Gentle with smoothing. The choice is remembered and shared by every
@@ -317,7 +318,7 @@ Start comes back to the front, it resets the bridge to the default.
 | Konami (`system.json`) | gas `[]` (the right stick), brake `A`, shifter and VIEW `Y`, no wheel D-pad | `mame2003_plus_wheel` reads the gas from the right stick; the brake is on/off and the gear one low/high toggle |
 | Taito `Continental Circus.json` | gas and brake `[]` (both are the right stick), shifter and VIEW `X`, no wheel D-pad | the same core; the gear is one low/high toggle on X |
 | Taito `Top Speed.json` | the same, but VIEW `Y` | Y is the nitro |
-| Outrun `smgp.json` | gas `R2`, brake `L2`, lever down (shift up) `R`, lever up (shift down) `L`, no wheel D-pad or pedal stick | FBNeo's Super Monaco GP (`smgpd`, which needs its own `config/FinalBurn Neo/smgpd.opt` for full speed); the pedals are on/off |
+| Outrun `smgp.json` | gas `R2`, brake `L2`, lever down (shift up) `R`, lever up (shift down) `L`, no wheel D-pad or pedal stick | `fbneo_sega16`'s Super Monaco GP (`smgpd`, which needs its own `config/FinalBurn Neo/smgpd.opt` for full speed); the pedals are on/off |
 | Naomi `crzytaxi.json` | shift up `UP`, shift down `DOWN`, no wheel D-pad | Flycast reads Drive/Reverse from D-pad Up/Down |
 | Naomi, 18 Wheeler | gas `R2`, brake `L2`, lever up `A` (low/high), lever down `Y` (reverse), VIEW `DOWN`, LIVE `B` (horn), no wheel D-pad or pedal stick | the Naomi's buttons 2, 3 and 1; free play is on, so LIVE needn't be the coin |
 | Naomi, both Initial D games | gas `R2`, brake `L2`, lever up `A` (gear down), lever down `B` (gear up), VIEW `DOWN`, no wheel D-pad or pedal stick | the Naomi's buttons 2 and 1, and D-pad Down for the view |
@@ -493,10 +494,11 @@ open `Download/retroarch-cores`, and install each core in turn:
 
 | Core | Used for |
 |---|---|
-| `fbneo` | Out Run, Turbo Out Run, Rad Mobile, Super Monaco GP, Pole Position I and II |
+| `fbneo` | Out Run, Turbo Out Run, Rad Mobile, Pole Position I and II |
 | `mame2003_plus` | none since 2026-12-25 (Hard Drivin' and Race Drivin' are a native port, `io.github.harddrivin`) |
 | `mame2003_plus_dial` | RoadBlasters (built by `downloads/mame2003-plus-android/build.sh`) |
 | `mame2003_plus_wheel` | Final Lap 1, 2 and 3, Chase H.Q., Continental Circus, Top Speed, WEC Le Mans 24, Hot Chase (built by the same script) |
+| `fbneo_sega16` | Super Monaco GP, with wheel feedback (built by `downloads/fbneo-sega16-android/build.sh`; same options and saves as `fbneo`) |
 | `fbneo_namcofl` | Final Lap R (built by `downloads/fbneo-namcofl-android/build.sh`; needs `namcoc75.zip` beside `finalapr.zip`) |
 | `flycast` | Naomi (18 Wheeler, Initial D Arcade Stage 1 and 2) and 18 Wheeler on the Dreamcast |
 | `flycast_lite` | Naomi (Crazy Taxi) and the other Dreamcast games (built by `downloads/flycast-lite-android/build.sh`) |

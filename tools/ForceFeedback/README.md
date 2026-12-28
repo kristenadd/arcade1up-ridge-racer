@@ -122,7 +122,7 @@ The last column comes from replaying recorded races. In careful driving the moto
 
 ## Which ports have a force to send
 
-Checked against each port's source on 2026-12-28. **Done** means that the port drives the motor and has the Off, Weak, Normal and Strong setting. Only San Francisco Rush and The Rock have had their strength set by hand on the wheel. Rad Mobile, Rad Rally and the RetroArch games other than WEC Le Mans 24, Hot Chase, Chase H.Q., Top Speed and Continental Circus have no wheel feedback yet.
+Checked against each port's source on 2026-12-28. **Done** means that the port drives the motor and has the Off, Weak, Normal and Strong setting. Only San Francisco Rush and The Rock have had their strength set by hand on the wheel. Rad Mobile, Rad Rally and the RetroArch games other than WEC Le Mans 24, Hot Chase, Chase H.Q., Top Speed, Continental Circus and Super Monaco GP have no wheel feedback yet.
 
 | Port | What's there | Work |
 |---|---|---|
@@ -149,13 +149,14 @@ Checked against each port's source on 2026-12-28. **Done** means that the port d
 | **Hot Chase** (MAME 2003-Plus) | What the game's own vibration goes by: `$61078` = 4 in a crash, bits 0-1 of `$6107f` off the road, only while the car moves (`hotchase_interrupt` in the same patch). Its vibration switch, DSW 2-5, stays off | **Done** 2026-12-28; strength not yet judged by hand |
 | **Chase H.Q.** and **Top Speed** (MAME 2003-Plus) | The flags behind their moving cockpits' codes: a collision (bit 5 of `$10040f`, `$40410f`), a crash (bit 7 of `$100425`, `$404125`) and each side off the road (bits 1-2 of `$10a048`, `$402844`), only while a player races (`wheel_motor_taito.c` in the same patch) | **Done** 2026-12-28; strength not yet judged by hand |
 | **Continental Circus** (MAME 2003-Plus) | The game's own flags: a hit (bit 1 of `$83572`), the grass (bit 0) and blowing up (bit 0 of `$83574`), only while a player races (`wheel_motor_contcirc` in the same patch) | **Done** 2026-12-28; strength not yet judged by hand |
+| **Super Monaco GP** (FBNeo) | The byte the game sends its own wheel motor, `$140003`: the low four bits of `$80`-`$bf` say what shakes it, from a kerb to a crash (`SmgpWheelWrite` in `downloads/fbneo-sega16-android/super-monaco-gp.patch`) | **Done** 2026-12-28; strength not yet judged by hand |
 | **Other RetroArch games** | RetroArch sends rumble to Android, which doesn't reach the motor | Change the core to call `wheel_motor_force`: see below |
 
 ### RetroArch games
 
 A core can't bind the motor's service, so it sends how hard to shake to the Wheel Bridge (0.5 or later), which drives the motor:
 
-- **Core:** call `wheel_motor_force(0 to 255)` once a frame during a race (`src/wheel_motor.c`, in `wheel-games.patch`). It sends 4 bytes over UDP to `127.0.0.1:55410`: `W`, `M`, 1, force.
+- **Core:** call `wheel_motor_force(0 to 255)` once a frame during a race (`wheel_motor.c`, in `wheel-games.patch` for MAME 2003-Plus and `super-monaco-gp.patch` for FBNeo). It sends 4 bytes over UDP to `127.0.0.1:55410`: `W`, `M`, 1, force.
 - **Wheel Bridge:** `MotorLink.java` receives them. `WheelShake.java` applies the strength and the fade: weak 0.6 and 0.9, normal 0.8 and 0.92, strong 1 and 0.94. If the game stops sending, the motor goes off.
 - **Grid Start:** give the game `"launch": {"controls": {"rumble": "${rumble}"}}` and the `BRIDGE_RUMBLE` option in `make_content.py`. The bridge holds the motor only while a game with this setting runs.
 
