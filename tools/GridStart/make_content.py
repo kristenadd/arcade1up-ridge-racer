@@ -341,7 +341,8 @@ GAMES = {
             "title": "Dirt Devils", "subtitle": "Sega · 1998 · native port", "order": 5,
             "launcher": "app", "vars": {"package": "local.dirtdvls.recomp"},
             "launch": {"activity": ".DirtActivity",
-                       "extras": {"difficulty": "${difficulty}", "free_play": "${free_play}"},
+                       "extras": {"difficulty": "${difficulty}", "free_play": "${free_play}",
+                                  "rumble": "${rumble}"},
                        "flags": ["clear_task"]},
             "options": [
                 {"id": "difficulty", "label": "Difficulty", "default": "8",
@@ -350,6 +351,9 @@ GAMES = {
                             {"label": "Very hard", "value": "15"}]},
                 {"id": "free_play", "label": "Free play", "default": "1",
                  "values": [{"label": "On", "value": "1"}, {"label": "Off", "value": "0"}]},
+                {"id": "rumble", "label": "Wheel feedback", "default": "normal",
+                 "values": [{"label": "Off", "value": "off"}, {"label": "Weak", "value": "weak"},
+                            {"label": "Normal", "value": "normal"}, {"label": "Strong", "value": "strong"}]},
             ]},
         # A placeholder: the native port (scudrace-recomp) isn't on the cabinet yet. Until it's
         # installed, choosing this only says so; after that, it starts the app.

@@ -138,7 +138,8 @@ From each port's source on 2026-12-27. San Francisco Rush and The Rock are wired
 | **Power Drift** | `output1`, port D, kept but not exposed | Expose it, find the motor bits |
 | **Keisho** (Daytona, Sega Rally and others) | Its README says gamepad rumble follows the drive board | Find that value in its Android build |
 | **Le Mans 24** | Has the same rumble call as Scud Race, but its plan says the drive board program doesn't work | Unknown |
-| **Sega Rally 2, Dirt Devils** | Same call, but their READMEs say the drive board isn't emulated | Make effects from game state |
+| **Dirt Devils** | The game's own drive board program, once the engine's checksum for it is changed, and the car's speed for crashes, as jolts (`src/app/wheel_shake.h`) | **Done** 2026-12-27; strength not yet judged by hand |
+| **Sega Rally 2** | Same call, but its README says the drive board isn't emulated | Try Dirt Devils' checksum change (`tools/wasm2cpp.cpp`, function 4623), or make effects from game state |
 | **Rad Mobile, Rad Rally** | Only lamps and coin counters found on the output ports | Make effects from game state |
 | **Turbo OutRun** | Its motor moves the deluxe cabinet, not the wheel | Make effects from game state |
 | **RetroArch games** | RetroArch sends rumble to Android, which doesn't reach the motor | Needs a changed core or RetroArch |
