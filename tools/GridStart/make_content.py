@@ -483,12 +483,15 @@ GAMES = {
                      "vars": {"package": "io.github.cheviman.outrunners"},
                      "launch": {"activity": ".OutRunnersActivity",
                                 "extras": {"free_play": "${free_play}", "difficulty": "${difficulty}",
-                                           "time": "${time}", "region": "${region}"},
+                                           "time": "${time}", "region": "${region}",
+                                           "resolution": "${resolution}", "rumble": "${rumble}"},
                                 "flags": ["clear_task"]},
                      "options": [
                          {"id": "region", "label": "Region", "default": "world",
                           "values": [{"label": "World (km/h)", "value": "world"}, {"label": "USA (mph)", "value": "usa"},
                                      {"label": "Japan", "value": "japan"}]},
+                         {"id": "resolution", "label": "Resolution", "default": "1",
+                          "values": [{"label": "Original", "value": "1"}, {"label": "2x", "value": "2"}]},
                          {"id": "free_play", "label": "Free play", "default": "1",
                           "values": [{"label": "On", "value": "1"}, {"label": "Off", "value": "0"}]},
                          {"id": "difficulty", "label": "Difficulty", "default": "4",
@@ -497,6 +500,9 @@ GAMES = {
                          {"id": "time", "label": "Time limit", "default": "0",
                           "values": [{"label": l, "value": v} for l, v in
                                      [("-5 s", "-5"), ("-3 s", "-3"), ("Normal", "0"), ("+3 s", "3"), ("+5 s", "5")]]},
+                         {"id": "rumble", "label": "Wheel feedback", "default": "normal",
+                          "values": [{"label": "Off", "value": "off"}, {"label": "Weak", "value": "weak"},
+                                     {"label": "Normal", "value": "normal"}, {"label": "Strong", "value": "strong"}]},
                      ]},
         # The decrypted set: full speed with FBNeo's Cyclone CPU core, which its own options file
         # turns on (CABINET_NOTES.md section 17). The pedals are digital. The lever pulled down shifts up.

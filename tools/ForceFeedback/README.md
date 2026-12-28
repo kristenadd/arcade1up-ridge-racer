@@ -129,7 +129,7 @@ From each port's source on 2026-12-27. San Francisco Rush and The Rock are wired
 | **San Francisco Rush, The Rock** | `k_last_swforce`, -127 to 127, and the game's collision events (`src/wheel_shake.h`) | **Done** 2026-12-27; strength set by hand on the wheel |
 | **Dirt Dash** | The surface kick and the jumps of the sideways pull, two of the terms the game adds up into its steering force (`dd_shake` in `dirtdash/src/dd_game.c`) | **Done** 2026-12-27; tested from the log, strength not yet judged by hand |
 | **California Speed** | `outputs.wheel_force`, signed byte (`machine/seattle.cpp`) | **Ready**: a steering force, so start from `wheel_shake.h`, divided by 128 |
-| **OutRunners** | `world->wheel_motor[seat]`, bits for off-road and crashes. The game's STEERING WHEEL REACTION setting must be on | **Ready**: on or off, so use `setLevel` |
+| **OutRunners** | Port D bit 4 of the first I/O chip, on off the road and in crashes; the car's state tells the two apart (`ports/android/wheel.c`) | **Done** 2026-12-27; Weak 1 and 2, Normal 2 and 3, Strong 3 and 4 (off the road, crash); tested from the log, strength not yet judged by hand |
 | **Out Run** (Cannonball) | `OOutputs::D_MOTOR`, already sent to `input.set_rumble` (`src/main/main.cpp`) | **Ready**: on or off |
 | **OutRun 2006** | `w.vibration.left` / `.right` (`race_player_car.cpp`) | **Ready**: take the larger; check the range |
 | **Scud Race** | `controls.rumble(strong, weak)` every frame, 0 to 1, but it returns early with no SDL gamepad | Small: call the motor before that return, then check the values aren't always 0 |
