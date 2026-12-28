@@ -190,10 +190,10 @@ SYSTEMS_REST = {
     # make_content doesn't copy one.
     "Outrun": {"order": 2, "name": "Out Run", "subtitle": "FBNeo", "launcher": "retroarch", "cabinet_in_games": True,
                "vars": {"romdir": "${ra_roms}/arcade", "core": "fbneo"}},
-    # The OutRun 2006 Android port, started directly. Like Ridge Racer, Grid Start's
+    # The OutRun 2006 Android port: one game, so its settings show. Like Ridge Racer, Grid Start's
     # ReturnWatcher brings it back when START + LIVE are held for a second.
     "OutRun2006 Coast 2 Coast": {
-        "order": 3, "name": "OutRun 2006", "subtitle": "Coast 2 Coast", "direct": True,
+        "order": 3, "name": "OutRun 2006", "subtitle": "Coast 2 Coast",
         "launch": {"package": "org.outrun.android", "activity": "org.outrun.android.OutRunActivity",
                    "flags": ["clear_task"],
                    "return": {"packages": ["org.outrun.android"],
@@ -368,6 +368,16 @@ GAMES = {
         # installed, choosing this only says so; after that, it starts the app.
         "Scud Race": {"title": "Scud Race", "subtitle": "Sega · 1996 · coming soon", "order": 3,
                       "launcher": "app", "vars": {"package": "local.scudrace.recomp"}},
+    },
+    "OutRun2006 Coast 2 Coast": {
+        # No art of its own: it shows the system's logo.
+        "outrun2006": {"title": "OutRun 2006", "subtitle": "Sega · 2006 · native port", "logo": "logo.png",
+                       "launch": {"extras": {"rumble": "${rumble}"}},
+                       "options": [
+                           {"id": "rumble", "label": "Wheel feedback", "default": "normal",
+                            "values": [{"label": "Off", "value": "off"}, {"label": "Weak", "value": "weak"},
+                                       {"label": "Normal", "value": "normal"}, {"label": "Strong", "value": "strong"}]},
+                       ]},
     },
     "Outrun": {
         # Out Run runs as a native port (its own app, cannonball-dx), at a full 60 fps.
@@ -969,6 +979,10 @@ def main():
             game.setdefault("logo", fn)
             write_json(os.path.join(odir, stem + ".json"), game, force)
             n += 1
+        for stem, game in known.items():   # a game with no picture of its own shows the system's logo
+            if game.get("logo") == "logo.png":
+                write_json(os.path.join(odir, stem + ".json"), game, force)
+                n += 1
         print(f"{sysname}: {n} games" + (" (starts directly)" if meta.get("direct") else ""))
     copy_games(out, force)
     splash_labels.label(out)
