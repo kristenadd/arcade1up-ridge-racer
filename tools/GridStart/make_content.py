@@ -623,7 +623,8 @@ GAMES = {
                      "vars": {"package": "io.github.harddrivin"},
                      "launch": {"activity": ".HardDrivinActivity",
                                 "extras": {"set": "harddriv", "free_play": "${free_play}",
-                                           "difficulty": "${difficulty}", "original": "${original}"},
+                                           "difficulty": "${difficulty}", "original": "${original}",
+                                           "rumble": "${rumble}"},
                                 "flags": ["clear_task"]},
                      "options": [
                          {"id": "free_play", "label": "Free play", "default": "1",
@@ -633,13 +634,17 @@ GAMES = {
                                      {"label": "Hard", "value": "hard"}, {"label": "Very hard", "value": "very_hard"}]},
                          {"id": "original", "label": "Frame rate", "default": "0",
                           "values": [{"label": "Smooth", "value": "0"}, {"label": "Original", "value": "1"}]},
+                         {"id": "rumble", "label": "Wheel feedback", "default": "normal",
+                          "values": [{"label": "Off", "value": "off"}, {"label": "Weak", "value": "weak"},
+                                     {"label": "Normal", "value": "normal"}, {"label": "Strong", "value": "strong"}]},
                      ]},
         "racedriv": {"title": "Race Drivin'", "subtitle": "Atari · 1990 · native port", "order": 5,
                      "logo": "racedriv.png", "launcher": "app",
                      "vars": {"package": "io.github.harddrivin"},
                      "launch": {"activity": ".HardDrivinActivity",
                                 "extras": {"set": "racedriv", "free_play": "${free_play}",
-                                           "difficulty": "${difficulty}", "original": "${original}"},
+                                           "difficulty": "${difficulty}", "original": "${original}",
+                                           "rumble": "${rumble}"},
                                 "flags": ["clear_task"]},
                      "options": [
                          {"id": "free_play", "label": "Free play", "default": "1",
@@ -649,6 +654,9 @@ GAMES = {
                                      {"label": "Hard", "value": "hard"}, {"label": "Very hard", "value": "very_hard"}]},
                          {"id": "original", "label": "Frame rate", "default": "0",
                           "values": [{"label": "Smooth", "value": "0"}, {"label": "Original", "value": "1"}]},
+                         {"id": "rumble", "label": "Wheel feedback", "default": "normal",
+                          "values": [{"label": "Off", "value": "off"}, {"label": "Weak", "value": "weak"},
+                                     {"label": "Normal", "value": "normal"}, {"label": "Strong", "value": "strong"}]},
                      ]},
         # The native San Francisco Rush (sanfranciscorush-decomp). The difficulties are those of the game's own settings.
         # 30 is what the arcade board showed.
