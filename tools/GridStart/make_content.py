@@ -143,6 +143,12 @@ PS1_WHEEL_GAMES = {"Colin McRae Rally (USA)", "Colin McRae Rally 2.0 (USA)", "Gr
                    "TOCA 2 - Touring Car Challenge (USA)", "TOCA Championship Racing (USA)", "WipEout 3 (USA)"}
 PS1_WHEEL = {"vars": {"core": "pcsx_rearmed_wheel"}, "launch": {"controls": {"rumble": "${rumble}"}},
              "options": [BRIDGE_RUMBLE]}
+# Every Dreamcast game here sends its own vibration, and both its cores pass it to the wheel's motor
+# (downloads/flycast-lite-android and downloads/flycast-wheel-android).
+DREAMCAST_WHEEL_GAMES = {"18 Wheeler - American Pro Trucker (USA)", "Crazy Taxi (USA)", "Crazy Taxi 2 (USA)",
+                         "Daytona USA (USA)", "Daytona USA 2001 (Japan)", "f355", "Hydro Thunder",
+                         "San Francisco Rush 2049 (USA)", "Sega GT (USA)", "Star Wars - Episode I - Racer (USA)"}
+DREAMCAST_WHEEL = {"launch": {"controls": {"rumble": "${rumble}"}}, "options": [BRIDGE_RUMBLE]}
 
 SYSTEMS = {
     "Ridge Racer": {
@@ -923,10 +929,10 @@ GAMES = {
         "Side by Side 2": side_by_side("Side by Side 2", 1997, "com.kaddington.sidebyside2"),
     },
     "Dreamcast": {
-        # Flycast Lite draws none of its on-screen text, so it stays on the stock core.
+        # Flycast Lite draws none of its on-screen text, so it has the stock core, with wheel feedback.
         "18 Wheeler - American Pro Trucker (USA)": {
             "title": "18 Wheeler - American Pro Trucker", "subtitle": "USA",
-            "vars": {"set": "18 Wheeler - American Pro Trucker (USA)", "core": "flycast"}},
+            "vars": {"set": "18 Wheeler - American Pro Trucker (USA)", "core": "flycast_wheel"}},
         # Shift up is Dreamcast A and shift down is X. VIEW is B (back in the menus, picks a driver assist
         # in a race). LIVE is D-pad Down, which nothing else sends: the main menu is a vertical list.
         "f355": {"title": "F355 Challenge", "subtitle": "Passione Rossa · USA",
@@ -1166,6 +1172,8 @@ def main():
             game = dict(known.get(stem) or console_game(stem))
             if sysname == "Playstation" and stem in PS1_WHEEL_GAMES:
                 game = merged(game, PS1_WHEEL)
+            if sysname == "Dreamcast" and stem in DREAMCAST_WHEEL_GAMES:
+                game = merged(game, DREAMCAST_WHEEL)
             game.setdefault("logo", fn)
             write_json(os.path.join(odir, stem + ".json"), game, force)
             n += 1

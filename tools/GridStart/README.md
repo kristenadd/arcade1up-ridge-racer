@@ -287,7 +287,7 @@ Start comes back to the front, it resets the bridge to the default.
   stick value just off centre, to skip a core's own dead zone. Defaults: 1, 1, 0.
 - `rumble` (Wheel Bridge 0.5): wheel feedback, `off`, `weak`, `normal` or `strong`, for
   games whose core sends it (so far WEC Le Mans 24, Hot Chase, Chase H.Q., Top Speed,
-  Continental Circus, Super Monaco GP, the Final Laps and ten PlayStation games).
+  Continental Circus, Super Monaco GP, the Final Laps, ten PlayStation games and the ten Dreamcast games).
 - `wheel_modes` (Wheel Bridge 0.4): `true` lets LIVE + VIEW step through the steering
   responses while the game runs, with the new one's name shown at the top of the screen: Linear, Gentle, Quadratic,
   Cubic, then Linear and Gentle with smoothing. The choice is remembered and shared by every
@@ -500,7 +500,8 @@ open `Download/retroarch-cores`, and install each core in turn:
 | `mame2003_plus_wheel` | Final Lap 1, 2 and 3, Chase H.Q., Continental Circus, Top Speed, WEC Le Mans 24, Hot Chase (built by the same script) |
 | `fbneo_sega16` | Super Monaco GP, with wheel feedback (built by `downloads/fbneo-sega16-android/build.sh`; same options and saves as `fbneo`) |
 | `fbneo_namcofl` | Final Lap R (built by `downloads/fbneo-namcofl-android/build.sh`; needs `namcoc75.zip` beside `finalapr.zip`) |
-| `flycast` | Naomi (18 Wheeler, Initial D Arcade Stage 1 and 2) and 18 Wheeler on the Dreamcast |
+| `flycast` | Naomi (18 Wheeler, Initial D Arcade Stage 1 and 2) |
+| `flycast_wheel` | 18 Wheeler on the Dreamcast, with wheel feedback (built by `downloads/flycast-wheel-android/build.sh`) |
 | `flycast_lite` | Naomi (Crazy Taxi) and the other Dreamcast games (built by `downloads/flycast-lite-android/build.sh`) |
 | `pcsx_rearmed` | PlayStation games without wheel feedback, neGcon Test |
 | `pcsx_rearmed_wheel` | The PlayStation games with wheel feedback, `PS1_WHEEL_GAMES` in `make_content.py` (built by `downloads/pcsx-rearmed-android/build.sh`; same options, remap and saves as `pcsx_rearmed`) |

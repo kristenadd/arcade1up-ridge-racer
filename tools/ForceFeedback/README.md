@@ -123,7 +123,7 @@ The last column comes from replaying recorded races. In careful driving the moto
 
 ## Which ports have a force to send
 
-Checked against each port's source on 2026-12-28. **Done** means that the port drives the motor and has the Off, Weak, Normal and Strong setting. Only San Francisco Rush and The Rock have had their strength set by hand on the wheel. Rad Mobile, Rad Rally and the RetroArch games other than WEC Le Mans 24, Hot Chase, Chase H.Q., Top Speed, Continental Circus, Super Monaco GP, the four Final Laps and ten PlayStation games have no wheel feedback yet.
+Checked against each port's source on 2026-12-28. **Done** means that the port drives the motor and has the Off, Weak, Normal and Strong setting. Only San Francisco Rush and The Rock have had their strength set by hand on the wheel. Rad Mobile, Rad Rally and the RetroArch games other than WEC Le Mans 24, Hot Chase, Chase H.Q., Top Speed, Continental Circus, Super Monaco GP, the four Final Laps, ten PlayStation games and the ten Dreamcast games have no wheel feedback yet.
 
 | Port | What's there | Work |
 |---|---|---|
@@ -158,13 +158,14 @@ Checked against each port's source on 2026-12-28. **Done** means that the port d
 | **PlayStation** (PCSX ReARMed): Colin McRae Rally 1 and 2.0, Gran Turismo 1 and 2, R4, Rally Cross 2, TOCA 1 and 2, V-Rally 2, WipEout 3 | The vibration each game works out for a DualShock: the large motor's strength, 0 to 255, or 110 when only the small motor, which is on or off, runs (`wheel_ps1.c` in `downloads/pcsx-rearmed-android/wheel-feedback.patch`) | **Done** 2026-12-28; strength not yet judged by hand |
 | **Destruction Derby Raw** (PCSX ReARMed) | Sends DualShock vibration once Options > Controllers > Vibration is on (it starts off), but its menu ignores the neGcon that the wheel is | **Not done**: needs a DualShock setup of its own |
 | **Other PlayStation games**: Destruction Derby 1 and 2, Motor Toon Grand Prix, Rage Racer, Rally Cross, Ridge Racer, Ridge Racer Revolution, V-Rally, WipEout, WipEout XL | No vibration sent, and none ever set up the motors (checked 2026-12-28; Destruction Derby 2 only in its menus, the two Ridge Racers only up to the start) | **None to add** |
+| **Dreamcast** (Flycast Lite; 18 Wheeler on Flycast): 18 Wheeler, Crazy Taxi 1 and 2, Daytona USA, Daytona USA 2001, F355 Challenge, Hydro Thunder, San Francisco Rush 2049, Sega GT, Star Wars Episode I Racer | What each game sends the controller's vibration pack: a strength of 0 to 7, how long and how it fades (`UpdateVibration` in `downloads/flycast-lite-android/wheel-feedback.patch` and `downloads/flycast-wheel-android/wheel-feedback.patch`). Five of them have a Vibration option of their own that starts off; the core turns it on | **Done** 2026-12-28; strength not yet judged by hand |
 | **Other RetroArch games** | RetroArch sends rumble to Android, which doesn't reach the motor | Change the core to call `wheel_motor_force`: see below |
 
 ### RetroArch games
 
 A core can't bind the motor's service, so it sends how hard to shake to the Wheel Bridge (0.5 or later), which drives the motor:
 
-- **Core:** call `wheel_motor_force(0 to 255)` once a frame during a race (`wheel_motor.c`, in `wheel-games.patch` for MAME 2003-Plus, `super-monaco-gp.patch` for FBNeo and `wheel-feedback.patch` for PCSX ReARMed). It sends 4 bytes over UDP to `127.0.0.1:55410`: `W`, `M`, 1, force.
+- **Core:** call `wheel_motor_force(0 to 255)` once a frame during a race (`wheel_motor.c`, in `wheel-games.patch` for MAME 2003-Plus, `super-monaco-gp.patch` for FBNeo and a `wheel-feedback.patch` each for PCSX ReARMed, Flycast Lite and Flycast). It sends 4 bytes over UDP to `127.0.0.1:55410`: `W`, `M`, 1, force.
 - **Wheel Bridge:** `MotorLink.java` receives them. `WheelShake.java` applies the strength and the fade: weak 0.6 and 0.9, normal 0.8 and 0.92, strong 1 and 0.94. If the game stops sending, the motor goes off.
 - **Grid Start:** give the game `"launch": {"controls": {"rumble": "${rumble}"}}` and the `BRIDGE_RUMBLE` option in `make_content.py`. The bridge holds the motor only while a game with this setting runs.
 

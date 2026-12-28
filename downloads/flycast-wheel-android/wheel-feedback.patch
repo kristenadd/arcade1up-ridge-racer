@@ -1,0 +1,174 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 01152335..f6b70aaf 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -993,6 +993,8 @@ if(LIBRETRO)
+ 	endif()
+ 	target_sources(${PROJECT_NAME} PRIVATE
+ 		shell/libretro/audiostream.cpp
++		shell/libretro/wheel_motor.c
++		shell/libretro/wheel_motor.h
+ 		shell/libretro/keyboard_map.h
+ 		shell/libretro/libretro_core_option_defines.h
+ 		shell/libretro/libretro_core_options_intl.h
+diff --git a/shell/libretro/libretro.cpp b/shell/libretro/libretro.cpp
+index 1117ca14..fca54fe3 100644
+--- a/shell/libretro/libretro.cpp
++++ b/shell/libretro/libretro.cpp
+@@ -14,6 +14,7 @@
+     You should have received a copy of the GNU General Public License
+     along with Flycast.  If not, see <https://www.gnu.org/licenses/>.
+  */
++#include <atomic>
+ #include <cstdio>
+ #include <cstdarg>
+ #include <math.h>
+@@ -111,6 +112,7 @@ constexpr char slash = '/';
+ #include "libretro_core_option_defines.h"
+ #include "libretro_core_options.h"
+ #include "vmu_xhair.h"
++#include "wheel_motor.h"
+ 
+ extern void retro_audio_init(void);
+ extern void retro_audio_deinit(void);
+@@ -173,6 +175,7 @@ s32 mo_y_abs[4];
+ static u32 vib_stop_time[4];
+ static double vib_strength[4];
+ static double vib_delta[4];
++static void wheel_frame();
+ 
+ unsigned per_content_vmus = 0;
+ 
+@@ -1268,6 +1271,8 @@ void retro_run()
+ 	if (devices_need_refresh)
+ 		refresh_devices(false);
+ 
++	wheel_frame();
++
+ 	if (custom_texture.isPreloading())
+ 	{
+ 		int texLoaded, texTotal;
+@@ -3160,6 +3165,17 @@ static int16_t getBitmask(u32 port, int deviceType)
+ 	return ret;
+ }
+ 
++// 18 Wheeler (USA) sends no vibration until its own Vibration option is on, and it starts off: turn it on
++// in its memory. Two addresses in the game's code tell that this game and version is loaded.
++static void wheel_vibration_option()
++{
++	if (*(u32 *)&mem_b[0x060c64] == 0x0c1d8e18 && *(u32 *)&mem_b[0x05a544] == 0x0c274164 && mem_b[0x274180] == 0)
++	{
++		mem_b[0x274180] = 1;
++		mem_b[0x1d8e30] = 1;	// what the Options menu shows
++	}
++}
++
+ static void UpdateInputState(u32 port)
+ {
+ 	if (gl_ctx_resetting)
+@@ -3170,6 +3186,8 @@ static void UpdateInputState(u32 port)
+ 		UpdateInputStateNaomi(port);
+ 		return;
+ 	}
++	if (port == 0)
++		wheel_vibration_option();
+ 	if (rumble.set_rumble_state != NULL && vib_stop_time[port] > 0)
+ 	{
+ 		if (getTimeMs() >= vib_stop_time[port])
+@@ -3581,14 +3599,31 @@ void os_UpdateInputState()
+ 	UpdateInputState(3);
+ }
+ 
+-static void updateVibration(u32 port, float power, float inclination, u32 durationMs)
++// Arcade1Up Ridge Racer cabinet: the strength the game asked the first controller's vibration pack for
++// goes to the wheel's motor, once a frame. The emulator thread may set it.
++static std::atomic<double> wheel_peak { 0.0 };	// the strongest since the last frame: a pulse can be shorter
++
++static void wheel_frame()
+ {
+-	if (!rumble.set_rumble_state)
+-		return;
++	double power = wheel_peak.exchange(0.0);
++	s32 rem_time = (s32)(vib_stop_time[0] - (u32)getTimeMs());
++	if (vib_stop_time[0] != 0 && rem_time > 0)
++	{
++		double delta = vib_delta[0];
++		power = std::max(power, delta > 0.0 ? std::min(vib_strength[0], vib_strength[0] * rem_time * delta) : vib_strength[0]);
++	}
++	int force = (int)(255 * std::min(power, 1.0) + 0.5);
++	wheel_motor_force(force);
++}
+ 
++static void updateVibration(u32 port, float power, float inclination, u32 durationMs)
++{
+ 	vib_strength[port] = power;
++	if (port == 0 && power > wheel_peak)
++		wheel_peak = power;
+ 
+-	rumble.set_rumble_state(port, RETRO_RUMBLE_STRONG, (u16)(65535 * power));
++	if (rumble.set_rumble_state)
++		rumble.set_rumble_state(port, RETRO_RUMBLE_STRONG, (u16)(65535 * power));
+ 	vib_stop_time[port] = getTimeMs() + durationMs;
+ 	vib_delta[port] = inclination;
+ }
+diff --git a/shell/libretro/wheel_motor.c b/shell/libretro/wheel_motor.c
+new file mode 100644
+index 00000000..9d0e7d79
+--- /dev/null
++++ b/shell/libretro/wheel_motor.c
+@@ -0,0 +1,36 @@
++/* Sends the wheel's shaking to the cabinet's Wheel Bridge app (RidgeRacer/tools/WheelBridge,
++   MotorLink.java) as 4 bytes over UDP on this machine: 'W', 'M', 1 (the version), force.
++   An emulator core can't ask for the motor itself: that takes a bound Android service. */
++#include <sys/types.h>
++#include <sys/socket.h>
++#include <netinet/in.h>
++#include <arpa/inet.h>
++#include <fcntl.h>
++#include <string.h>
++#include "wheel_motor.h"
++
++#define WHEEL_MOTOR_PORT 55410
++
++void wheel_motor_force(int force)
++{
++	static int sock = -1, failed, last;
++	struct sockaddr_in to;
++	unsigned char msg[4];
++
++	if (failed || (force == 0 && last == 0)) return;	/* nothing to say */
++	if (sock < 0)
++	{
++		sock = socket(AF_INET, SOCK_DGRAM, 0);
++		if (sock < 0) { failed = 1; return; }
++		fcntl(sock, F_SETFL, O_NONBLOCK);
++		fcntl(sock, F_SETFD, FD_CLOEXEC);
++	}
++	last = force;
++	msg[0] = 'W'; msg[1] = 'M'; msg[2] = 1;
++	msg[3] = force < 0 ? 0 : force > 255 ? 255 : force;
++	memset(&to, 0, sizeof(to));
++	to.sin_family = AF_INET;
++	to.sin_port = htons(WHEEL_MOTOR_PORT);
++	to.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
++	sendto(sock, msg, sizeof(msg), 0, (struct sockaddr *)&to, sizeof(to));	/* off the cabinet nobody listens */
++}
+diff --git a/shell/libretro/wheel_motor.h b/shell/libretro/wheel_motor.h
+new file mode 100644
+index 00000000..9b550ef3
+--- /dev/null
++++ b/shell/libretro/wheel_motor.h
+@@ -0,0 +1,13 @@
++#ifndef WHEEL_MOTOR_H
++#define WHEEL_MOTOR_H
++#ifdef __cplusplus
++extern "C" {
++#endif
++/* Arcade1Up Ridge Racer cabinet: how hard the wheel should shake now, 0 (not at all) to 255.
++   Call it once a frame while a race is on. The Wheel Bridge app drives the motor; it sets the
++   strength the player chose, lets a jolt fade, and stops by itself when no more calls come. */
++void wheel_motor_force(int force);
++#ifdef __cplusplus
++}
++#endif
++#endif
