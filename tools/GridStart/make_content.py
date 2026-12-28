@@ -256,6 +256,7 @@ NOT_SYSTEMS = {"Retroarch"}
 # Art that comes with this repo rather than from the art folder: (system, file).
 TOOLS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 OWN_ART = [("Settings", os.path.join(TOOLS, "NegconTest", "negcon test.png")),
+           ("Settings", os.path.join(TOOLS, "ForceFeedback", "force feedback test.png")),
            ("Moonlight", os.path.join(TOOLS, "Moonlight", "logo.png"))]
 
 # Logos drawn on white or a painted-on checkerboard rather than a transparent background. The
@@ -522,6 +523,14 @@ GAMES = {
             "launcher": "retroarch",
             "vars": {"romdir": "${ra_roms}/psx", "core": "pcsx_rearmed", "set": "NegconTest", "ext": "exe"},
             "launch": {"controls": PS1_CONTROLS}},
+        # tools/ForceFeedback: tries the wheel motor. It exits on START + LIVE itself, turning the motor
+        # off; the return block is the backup, with a longer hold so the app gets there first.
+        "force feedback test": {
+            "title": "Force Feedback Test", "subtitle": "The wheel motor's five strengths", "order": 5,
+            "launch": {"package": "com.kaddington.forcefeedback", "activity": ".MainActivity",
+                       "flags": ["clear_task"],
+                       "return": {"packages": ["com.kaddington.forcefeedback"],
+                                  "hold": ["START", "LIVE"], "hold_ms": 1500, "close": True}}},
     },
     "Cruisin' USA": {
         "crusnusa": {"title": "Cruis'n USA", "subtitle": "Midway · 1994", "order": 1,
@@ -602,7 +611,8 @@ GAMES = {
             "vars": {"package": "com.kaddington.sfrush"},
             "launch": {"activity": ".RushActivity",
                        "extras": {"free_play": "${free_play}", "difficulty": "${difficulty}",
-                                  "fps": "${fps}", "resolution": "${resolution}"}},
+                                  "fps": "${fps}", "resolution": "${resolution}",
+                                  "rumble": "${rumble}"}},
             "options": [
                 {"id": "free_play", "label": "Free play", "default": "1",
                  "values": [{"label": "On", "value": "1"}, {"label": "Off", "value": "0"}]},
@@ -614,6 +624,9 @@ GAMES = {
                 {"id": "resolution", "label": "Resolution", "default": "native",
                  "values": [{"label": "1x (arcade)", "value": "1"}, {"label": "2x", "value": "2"},
                             {"label": "Native", "value": "native"}]},
+                {"id": "rumble", "label": "Wheel feedback", "default": "normal",
+                 "values": [{"label": "Off", "value": "off"}, {"label": "Weak", "value": "weak"},
+                            {"label": "Normal", "value": "normal"}, {"label": "Strong", "value": "strong"}]},
             ]},
         # The Rock edition, from the same project. Its difficulty is the time allowed, two of the game's eight steps apart.
         "San Francisco Rush The Rock": {
@@ -621,7 +634,8 @@ GAMES = {
             "vars": {"package": "com.kaddington.sfrushrk"},
             "launch": {"activity": ".RushActivity",
                        "extras": {"free_play": "${free_play}", "difficulty": "${difficulty}",
-                                  "fps": "${fps}", "resolution": "${resolution}"}},
+                                  "fps": "${fps}", "resolution": "${resolution}",
+                                  "rumble": "${rumble}"}},
             "options": [
                 {"id": "free_play", "label": "Free play", "default": "1",
                  "values": [{"label": "On", "value": "1"}, {"label": "Off", "value": "0"}]},
@@ -633,6 +647,9 @@ GAMES = {
                 {"id": "resolution", "label": "Resolution", "default": "native",
                  "values": [{"label": "1x (arcade)", "value": "1"}, {"label": "2x", "value": "2"},
                             {"label": "Native", "value": "native"}]},
+                {"id": "rumble", "label": "Wheel feedback", "default": "normal",
+                 "values": [{"label": "Off", "value": "off"}, {"label": "Weak", "value": "weak"},
+                            {"label": "Normal", "value": "normal"}, {"label": "Strong", "value": "strong"}]},
             ]},
     },
     # In order of release: "order" is the year, and games of the same year go by title.

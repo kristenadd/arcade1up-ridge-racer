@@ -10,6 +10,7 @@ and shifter.
 | [`tools/WheelBridge`](tools/WheelBridge) | Reads the analog wheel and pedals from `/dev/umidokey3`, and the buttons from `/dev/umidokey`, and sends them to RetroArch's Network RetroPad as player 1. |
 | [`tools/WheelCalibration`](tools/WheelCalibration) | Wheel Test: shows the wheel in degrees (±90°), the pedals in percent, the raw `/dev/umidokey3` values underneath, and every button, live. (Folder named historically; the app is a tester, not a calibrator.) |
 | [`tools/WheelCalibration/FACTORY_CALIBRATION.md`](tools/WheelCalibration/FACTORY_CALIBRATION.md) | How the stock wheel calibration works: the serial protocol, the 12-byte layout, and the write/verify handshake. |
+| [`tools/ForceFeedback`](tools/ForceFeedback/README.md) | How to drive the wheel motor from any app, with a test app and a `WheelMotor.java` to copy into a port. |
 | [`tools/WheelTest`](tools/WheelTest) | A small app that shows the raw input devices, for checking the controls. |
 | [`tools/Moonlight`](tools/Moonlight/README.md) | Moonlight for the cabinet: streams PC games, with the wheel, pedals, buttons and a keyboard's arrows as one gamepad. |
 | [`tools/NegconTest`](tools/NegconTest) | neGcon Test: a PlayStation program that shows the twist, I, II and every neGcon button as a PS1 game reads them. |

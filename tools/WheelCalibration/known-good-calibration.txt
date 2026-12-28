@@ -25,5 +25,5 @@ stock calibration and re-capture these bytes.
 To restore this exact set, the bytes above must be written back to the controller with
 the A60FF5...FF10 command. The stock calibration screen can't reproduce these exact
 numbers (it re-measures), and this app does not send any write. Writing would require the
-A60FF5 command sent through com.fjtech.ComAssistant (not implemented; see
-FACTORY_CALIBRATION.md "What this means for our own tool").
+A60FF5 command sent to /dev/ttyS2, which only a system app can open (not
+com.fjtech.ComAssistant: it uses another port; see FACTORY_CALIBRATION.md "What this means for our own tool").

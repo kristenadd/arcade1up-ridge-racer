@@ -1,0 +1,184 @@
+# Force feedback on the cabinet
+
+How the wheel motor works, how to drive it from a port, and which ports already have a force to send. The test app in this folder is the working sample; [`WheelMotor.java`](src/com/kaddington/forcefeedback/WheelMotor.java) is the one file to copy into a port.
+
+Worked out on 2026-12-27 from the cabinet's own APKs (`com.fjtech.ComAssistant` 1.2, `com.arcade1up.RidgeRacer_en` 1.0.18) and by running the test app on the cabinet.
+
+## In short
+
+- **Any app can drive the motor.** No root or system signature is needed: bind an exported system service and send it a short text command.
+- **It's a vibration motor: it buzzes** (felt on the wheel, 2026-12-27). It has five strengths, 0 (off) to 4, and no direction, so a port can shake the wheel harder or softer but can't make it pull left or right.
+- **Android's own vibration, SDL rumble and SDL haptics don't reach it.** Nothing connects them to this service, so a port has to call it itself.
+
+| Checked on the cabinet | Not checked |
+|---|---|
+| An ordinary app (targetSdk 25) binds the service and sends all five commands; each returns 2, "written to the port" | **How the levels compare**, and which is the weakest that can be felt |
+| With the wheel left alone, 0.4 s at each level didn't move its reading from 128: it buzzes and doesn't turn the wheel | Whether changes faster than every 300 ms can be felt |
+| Leaving the app sends off before it unbinds | Whether the motor stops by itself if an app dies with it on |
+
+## The path to the motor
+
+```
+port → Binder: ISendCommand.sendCommand("A602EF03") → com.fjtech.ComAssistant (system user)
+     → /dev/ttyS1, 115200 baud → controller board → motor
+```
+
+| | |
+|---|---|
+| Service | action `com.fjtech.ComAssistant.E3HWService`, package `com.fjtech.ComAssistant`; exported, no permission, starts at boot |
+| Interface | `com.fjtech.ComAssistant.ISendCommand`, transaction 1: `int sendCommand(String hex)` |
+| Commands | `A602EF00` off, `A602EF01`, `A602EF02`, `A602EF03`, `A602EF04` strongest |
+| Answer | always 2 for a hex command, even if the write failed. It says nothing about the motor. |
+
+The service writes whatever hex it's given, unchecked. **Send only those five commands.** The controllers also take calibration writes (`A60FF5`, `A602F6EE`); see [FACTORY_CALIBRATION.md](../WheelCalibration/FACTORY_CALIBRATION.md).
+
+The service shares `ttyS1` with the buttons: it asks for them (`A60100`) every 54 ms and copies the answers to `/dev/umidokey`. Flooding it with motor commands could delay the buttons, so send changes only, not every frame.
+
+## What the stock games do
+
+Read from the game's code, once per frame:
+
+1. The emulated game writes a motor byte at 0x7041 of its I/O memory. The emulator turns it into a force from -1 to 1, in 63 steps each way.
+2. The app drops the sign. **The original left and right pull is lost here**, not in the game.
+3. The size picks a level:
+
+   | Level | Force above, ROM ids 0 and 1 | Force above, ROM id 2 |
+   |---|---|---|
+   | 1 | 0.25 | 0.40 |
+   | 2 | 0.42 | 0.45 |
+   | 3 | 0.50 | 0.60 |
+   | 4 | 0.70 | 0.75 |
+
+   Which game has which id wasn't worked out.
+4. It sends a level only when it changes, at least 0.3 s after the last change, then once more 0.3 s later.
+
+The `rumble` launch extra turns this on (1) or off (anything else); **without the extra it's on**. The stock settings offer it for Rave Racer and the two Ace Drivers only. Grid Start passes it as "Wheel feedback" ([CABINET_NOTES.md §15](../../CABINET_NOTES.md)).
+
+## Adding it to a port
+
+Copy `WheelMotor.java`, change its package line, and call it from the port's activity:
+
+```java
+private WheelMotor motor;
+
+@Override protected void onCreate(Bundle b)  { super.onCreate(b); motor = new WheelMotor(this); }
+@Override protected void onResume()          { super.onResume(); if (feedbackOn) motor.open(); }
+@Override protected void onPause()           { motor.close(); super.onPause(); }
+```
+
+Then every frame, from any thread, one of:
+
+```java
+motor.setForce(force);   // -1..1, through the stock thresholds
+motor.setLevel(level);   // 0..4, for a game whose motor is only on or off
+```
+
+`WheelMotor` does the rest on its own thread: it sends only changes, keeps to `minIntervalMs` (300, like the stock app; off is never delayed), repeats each level once, and turns the motor off after 0.5 s without a call. Keep calling it every frame, even when the level is the same. Off the cabinet `open()` returns false and the calls do nothing.
+
+### From C or C++
+
+San Francisco Rush is the working example, in `~/Projects/Arcade1Up/sanfranciscorush-decomp`:
+
+- **`src/wheel_shake.h`** turns the game's state into one number, 0 to 1, once a tick.
+- **`src/main_android.cpp`** stores it in an atomic, with the tick it belongs to. Its `shaker` thread attaches to Java once and calls the activity's `shake(float)`.
+- **`RushActivity.java`** opens the motor in `onResume` unless the `rumble` extra is `off` (or 0), closes it in `onPause`, and passes `shake` to `setForce`.
+- **`ports/android/sfrush.sh`** compiles `WheelMotor.java` along with the activity.
+
+```cpp
+std::atomic<float> s_shake{0}; std::atomic<int> s_shaken{0};       // the game thread stores both each tick
+// the relay thread, attached to the VM
+const int now = s_shaken; if (now == told && !s_paused) continue;  // the game hasn't moved on: say nothing
+told = now; env->CallVoidMethod(activity, shake, jfloat(s_paused ? 0.0f : s_shake.load()));
+```
+
+Pass a value on only when the game has ticked. A relay that repeats the last one keeps the motor on if the game hangs, because the 0.5 s cut-off never sees a gap.
+
+### A steering force is not a buzz
+
+An arcade force that pulls the wheel is steady through a bend. Sent as it is, it holds the buzz on: Rush's was above the lowest threshold for 58% of a rough race, and The Rock's for 79%. `wheel_shake.h` sends these instead:
+
+- **Sudden changes in the force:** its distance from its own running average. That catches kerbs, landings and slides.
+- **The game's own collision events**, at a fixed strength.
+- **A short fade**, so a jolt of one tick lasts long enough to reach the motor.
+
+Three strengths were tried by hand, and Grid Start offers all of them, plus Off. Start from Normal in another port:
+
+| Wheel feedback | `rumble` extra | Gain | Collision | Fade a tick | Motor on, rough driving |
+|---|---|---|---|---|---|
+| Weak | `weak` | 1 | 0.6 | 0.9 | 6 to 9% |
+| **Normal** (default) | `normal` | 1.5 | 0.8 | 0.92 | 13 to 16% |
+| Strong | `strong` | 2.5 | 1 | 0.94 | 27 to 28% |
+
+The last column comes from replaying recorded races. In careful driving the motor is on for 1% of the time or less at every strength.
+
+**`minIntervalMs` is 100 here, not 300.** A jolt often starts at level 1 and grows. At 300 many were over before the higher level could be sent: 27 of 59 in one rough race never reached their peak.
+
+### Rules worth keeping
+
+- **Turn it off in `onPause`**, before unbinding. START + LIVE leaves a game through there. A force-stopped or crashed app never sends off.
+- **Send 0 in menus, attract mode and pauses.** The original game often leaves its last force set.
+- **Offer an on/off setting.** Grid Start can pass it as a launch extra, as it does for Ridge Racer.
+- **Scale by feel.** Start from the stock thresholds. If a game is always at 4 or never above 0, change its scale, not the thresholds.
+
+## Which ports have a force to send
+
+From each port's source on 2026-12-27. San Francisco Rush and The Rock are wired up; the rest are not. "Ready" means that the value exists; its scale still needs checking on the wheel.
+
+| Port | What's there | Work |
+|---|---|---|
+| **San Francisco Rush, The Rock** | `k_last_swforce`, -127 to 127, and the game's collision events (`src/wheel_shake.h`) | **Done** 2026-12-27; strength set by hand on the wheel |
+| **California Speed** | `outputs.wheel_force`, signed byte (`machine/seattle.cpp`) | **Ready**: a steering force, so start from `wheel_shake.h`, divided by 128 |
+| **OutRunners** | `world->wheel_motor[seat]`, bits for off-road and crashes. The game's STEERING WHEEL REACTION setting must be on | **Ready**: on or off, so use `setLevel` |
+| **Out Run** (Cannonball) | `OOutputs::D_MOTOR`, already sent to `input.set_rumble` (`src/main/main.cpp`) | **Ready**: on or off |
+| **OutRun 2006** | `w.vibration.left` / `.right` (`race_player_car.cpp`) | **Ready**: take the larger; check the range |
+| **Scud Race** | `controls.rumble(strong, weak)` every frame, 0 to 1, but it returns early with no SDL gamepad | Small: call the motor before that return, then check the values aren't always 0 |
+| **Cruis'n USA, World, Exotica, Off Road Challenge** | `wheel_motor`, the raw byte the game writes (`machine/midvunit.h`, `midzeus2.h`) | Decode the byte; the PC build's force feedback code is the guide |
+| **Hard Drivin', Race Drivin'** | `hd_board::wheel_motor()`, the raw value | Decode it |
+| **GTI Club, Thrill Drive** | `Board::motor`, written by `handle_motor` | Decode it; the start-up wheel test is skipped, so its use there is no guide |
+| **Power Drift** | `output1`, port D, kept but not exposed | Expose it, find the motor bits |
+| **Keisho** (Daytona, Sega Rally and others) | Its README says gamepad rumble follows the drive board | Find that value in its Android build |
+| **Le Mans 24** | Has the same rumble call as Scud Race, but its plan says the drive board program doesn't work | Unknown |
+| **Sega Rally 2, Dirt Devils** | Same call, but their READMEs say the drive board isn't emulated | Make effects from game state |
+| **Rad Mobile, Rad Rally** | Only lamps and coin counters found on the output ports | Make effects from game state |
+| **Turbo OutRun** | Its motor moves the deluxe cabinet, not the wheel | Make effects from game state |
+| **RetroArch games** | RetroArch sends rumble to Android, which doesn't reach the motor | Needs a changed core or RetroArch |
+
+**Next: California Speed**, which has the same kind of signed force as Rush, or **OutRunners**, the simplest on/off case.
+
+For effects made from game state, three go a long way: a short knock at 3 or 4 for a collision, 1 or 2 while off the road or on a kerb, and 1 while skidding.
+
+## The test app
+
+In Grid Start: Settings > Force Feedback Test.
+
+| Control | Does |
+|---|---|
+| Shifter down / up | stronger / weaker |
+| VIEW | pattern: Hold, Gas pedal, Pulse, Bump, Sweep |
+| START | shortest time between changes: 300, 200, 100, 50 ms |
+| LIVE | off |
+| START + LIVE, held | exit |
+
+It always starts with the motor off. To build and install it:
+
+```bash
+tools/ForceFeedback/build.sh
+```
+
+```bash
+adb install -r tools/ForceFeedback/ForceFeedback.apk
+```
+
+One timed pulse from a computer, at most 3 seconds, 1 second after the command:
+
+```bash
+adb shell am start -n com.kaddington.forcefeedback/.MainActivity --ei level 2 --ei ms 400
+```
+
+The wheel's reading before, during and after it is logged, as is each change of level:
+
+```bash
+adb logcat -s ForceFeedback WheelMotor
+```
+
+**Still to find out with a hand on the wheel:** how the levels compare; whether Pulse at 100 and 50 ms still feels like separate knocks (if so, lower `minIntervalMs`); and whether Bump, 0.15 s long, can be felt at level 1.

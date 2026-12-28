@@ -597,6 +597,7 @@ each start themselves.
 | Settings > RetroArch | RetroArch's menu, driven by the wheel and pedals |
 | Settings > Wheel and Pedal Test | the wheel in degrees, the pedals in percent, their raw `/dev/umidokey3` values and every button, live; START + LIVE held for a second comes back |
 | Settings > neGcon Test | twist, I and II in percent and the neGcon buttons, live, as PS1 games read them; START + LIVE quits (`tools/NegconTest`) |
+| Settings > Force Feedback Test | the shifter steps the wheel motor through five strengths; START + LIVE held for a second turns it off and comes back (`tools/ForceFeedback`) |
 
 Known limits:
 - **Naomi and Dreamcast:** Flycast is held back by the CPU on this chip. Crazy

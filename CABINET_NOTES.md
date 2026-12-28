@@ -202,6 +202,7 @@ Because the Unity game is a normal (non-system) app and can still open this file
 Emulators like RetroArch and MAME4droid only read standard Android `MotionEvent` joystick axes, so **out of the box they'll see the buttons but not the wheel or pedals.**
 
 ### c) Wheel MCU and force feedback → serial + a system service
+- **Two serial ports are involved (corrected 2026-12-27).** Calibration uses `/dev/ttyS2`, opened directly by the stock launcher. The motor and the buttons use **`/dev/ttyS1`**, which is the only port `com.fjtech.ComAssistant` opens.
 - The wheel controller MCU sits on serial **`/dev/ttyS2` at 115200 baud**. It uses hex commands with an `A6` prefix:
   - `A602F211`: ask for the raw wheel and pedal readings (12-bit)
   - `A602F6EE`: sent just before the calibration write, and answered `A7 0E F6 FF…`. It may erase the old calibration, so don't send it by accident either
@@ -210,7 +211,7 @@ Emulators like RetroArch and MAME4droid only read standard Android `MotionEvent`
   - `A60100`: periodic keep-alive
   - **Stock calibration screen** (`com.test.ridge.RidgeCalibrationWheelActivity`, read from the 1.0.23 APK on 2026-12-22; nothing was sent). It asks for wheel left, right, centre, then brake down, up, gas down, up, dividing each raw reading by 16. The reply is 18 bytes with `F2` at 6 and 10, then wheel, gas and brake as big-endian 16-bit numbers. It then sends `A602F6EE`, and after an all-`FF` answer sends `A60FF5` + 12 bytes + `FF10`; success is `A7 0E F5 FF…`. The bytes: wheel min (at least 8), centre − 4, centre + 4, wheel max (at most 248); gas min, 128, 128, gas max; brake min, 128, 128, brake max (pedal min at least 8, max at most 248).
   - The screen isn't exported, so another app can't open it. The launcher's settings open it, and so should holding START + LIVE (raw `0x220`) on the legal screen at start-up, which lasts about 2 s (*from the code, not tried*). Reach it through Grid Start's Settings > Arcade1Up Launcher tile (its settings, or the legal-screen shortcut).
-  - **Our own calibration app can't work without root or a system signature (tried 2026-12-22).** The type rules in `vendor_sepolicy.cil` allow `untrusted_app_25` to write `/dev/ttyS2`, but the MLS rule for `chr_file` writes also needs the app and the device at the same level. Installed apps run at `s0:c512,c768`, the port is `s0` and isn't an `mlstrustedobject`, so opening it for writing is denied (reading isn't, but the controller only answers when asked). `com.arcade` can because it runs as the system user (uid 1000). **But there's a way in that doesn't need the platform key:** the force-feedback service `com.fjtech.ComAssistant/.E3HWService` is `exported=true` with no `android:permission` guard (checked in the 1.0.23 APK and `dumpsys`, 2026-12-22), and it runs as the system user, so any app can bind it and call its AIDL `int sendCommand(String hex)` to send bytes to the wheel MCU. That's how our app could eventually write calibration (`A60FF5...`) without being a system app itself.
+  - **Our own calibration app can't work without root or a system signature (tried 2026-12-22).** The type rules in `vendor_sepolicy.cil` allow `untrusted_app_25` to write `/dev/ttyS2`, but the MLS rule for `chr_file` writes also needs the app and the device at the same level. Installed apps run at `s0:c512,c768`, the port is `s0` and isn't an `mlstrustedobject`, so opening it for writing is denied (reading isn't, but the controller only answers when asked). `com.arcade` can because it runs as the system user (uid 1000). The force-feedback service `com.fjtech.ComAssistant/.E3HWService` is `exported=true` with no `android:permission` guard (checked in the 1.0.23 APK and `dumpsys`, 2026-12-22), and it runs as the system user, so any app can bind it and call its AIDL `int sendCommand(String hex)`. **That is not a way to calibrate**, as first thought here: the service writes to `/dev/ttyS1`, not to the calibration port (corrected 2026-12-27).
 
   **Tried 2026-12-22 (`tools/WheelCalibration`, read-only).** A plain `untrusted_app_25`
   binds the service with no SELinux denial and is listed as a client of it alongside the
@@ -225,12 +226,12 @@ Emulators like RetroArch and MAME4droid only read standard Android `MotionEvent`
       type. **Nothing came back** to `A602F211`, even with the stock screen's keep-alive
       handshake (`A60100` x2 then `A602F211`, ~60 ms, 33 probes): 33 sent, 0 replies.
     - **Why (`E3HWService.DispRecData`):** it broadcasts to listeners only when the inbound
-      bytes are the ASCII string `"YM01"`. Anything else it parses internally (it expects
-      `A7..10..`, 53+ hex chars — its own force-feedback status) and drops. An `A602F211`
-      reply (`A7 02 F2 11 ..`) matches neither, so no listener ever sees it.
-  So through this service the controller is **write-only for us**: `sendCommand` reaches the
-  port (no platform key needed), but no reply of ours comes back. A calibration write
-  (`A60FF5`) could be sent this way; its result can't be read back here.
+      bytes are the ASCII string `"YM01"`. Otherwise it wants an `A7..10..` frame, 53+ hex
+      chars: the **button state**, which it writes to `/dev/umidokey`. An `A602F211` reply
+      would match neither. And the request went to `ttyS1`, while the stock calibration
+      screen sends it to `ttyS2`, so there may have been no reply at all.
+  So through this service we can only write, and only to `ttyS1`: right for the motor, wrong
+  for calibration. Don't send `A60FF5` this way; what the board on `ttyS1` does with it is unknown.
 
   **Note for a backup:** `A602F211` asks for live wheel/pedal *positions*, not the stored
   calibration table. The stock screen never reads that table back (it only overwrites with
@@ -243,7 +244,8 @@ Emulators like RetroArch and MAME4droid only read standard Android `MotionEvent`
 - Force feedback goes through a separate system app that isn't in these APKs, **`com.fjtech.ComAssistant`**, service `com.fjtech.ComAssistant.E3HWService`. The AIDL interface is `com.fjtech.ComAssistant.ISendCommand`:
   - `int sendCommand(String hex)`, `registerListener(IOnNewCommandArrivedListener)`, `unregisterListener(...)`
   - The rumble strength commands are `A602EF00` (off) up to `A602EF04` (strongest).
-  - Any app can bind it the same way the game does (`setAction("com.fjtech.ComAssistant.E3HWService")`, `setPackage("com.fjtech.ComAssistant")`) **(verify that it isn't permission-protected)**.
+  - Any app can bind it the same way the game does (`setAction("com.fjtech.ComAssistant.E3HWService")`, `setPackage("com.fjtech.ComAssistant")`). *Checked 2026-12-27.*
+  - **How to add it to a port: [tools/ForceFeedback/README.md](tools/ForceFeedback/README.md)**, with a sample app; §20 has the summary.
 
 ---
 
@@ -503,7 +505,7 @@ These were open before ADB access. All but one have since been answered on the c
    - `/dev/umidokey3` and `/dev/umidokey` are `0777`. SELinux lets apps read them only from the `untrusted_app_25` domain, that is apps with targetSdk 25 or lower; the ADB shell is denied.
    - `/dev/uinput` and `/dev/uhid` are writable by the ADB shell but not by apps, so no app can create a virtual gamepad.
    - *Answered.*
-3. **Is `com.fjtech.ComAssistant` installed, and can a third-party app bind its service?** **Yes (2026-12-22):** `.E3HWService` is exported with no permission. It's installed (`/product/priv-app/uartservice`), it starts itself at boot (`StartupReceiver`), and its `E3HWService` runs. Whether a third-party app may bind `ISendCommand`, for force feedback, is **still open**: nothing here has tried, and §2 still marks it *(verify)*. Never send it `A60FF5`, the MCU calibration write (§2).
+3. **Is `com.fjtech.ComAssistant` installed, and can a third-party app bind its service?** **Yes (2026-12-22):** `.E3HWService` is exported with no permission. It's installed (`/product/priv-app/uartservice`), it starts itself at boot (`StartupReceiver`), and its `E3HWService` runs. A third-party app can bind `ISendCommand` and send the motor commands (2026-12-27, `tools/ForceFeedback`, §20). *Answered.* Never send it `A60FF5`, the MCU calibration write (§2).
 4. **Is the micro-USB port ADB? Is ADB enabled by default?** Yes, the micro-USB port is ADB, but it's off by default. Turn it on with a USB keyboard: Win+N → Settings gear → Build number ×7 → Developer options → USB debugging. *Answered.*
 5. **Is the SoC arm64-capable or 32-bit only?** The Cortex-A53 cores are ARMv8, but the kernel and userland are 32-bit only (`armeabi-v7a`, `armv7l`), with about 1 GB of RAM. *Answered* (§0).
 
@@ -768,3 +770,13 @@ All four run on `mame2003_plus_wheel`, started from Grid Start: the first two in
 - **`umidokey2` has to be dropped in two places.** `StreamView` takes keys before the window does (`onKeyPreIme`), so a filter on the window alone misses them during a stream.
 - **Leaving a stream** happens when START + LIVE are let go, not while they're held: START is also an Enter key press from `robot`, which would choose something in the next screen.
 - **Tested on the cabinet:** the menus, a settings dialog, and the Grid Start tile, splash and return. Left, Up, Enter, Esc and Down from a virtual keyboard named `umidokey2` did nothing in a menu or a dialog, where the same kind of keys from another name worked. **Not yet tried:** a stream (it needs pairing with a PC first), and the real wheel and pedals.
+
+## 20. Force feedback (2026-12-27)
+
+[tools/ForceFeedback/README.md](tools/ForceFeedback/README.md) is the guide: the protocol, what the stock games do, how to add it to a port, and what each port already has to send.
+
+- **Any app can drive the wheel motor** through `com.fjtech.ComAssistant`: `A602EF00` (off) to `A602EF04`, five strengths with no direction. The path is `/dev/ttyS1`, not the calibration port `/dev/ttyS2`.
+- **`tools/ForceFeedback`** (`com.kaddington.forcefeedback`) is a test app, installed on the cabinet, in Grid Start under Settings > Force Feedback Test. Its `WheelMotor.java` is the file to copy into a port.
+- **Tested on the cabinet:** binding, all five commands, and off being sent on leaving the app. The wheel's reading stayed at 128 at every level, and a hand on it feels a buzz: it's a vibration motor. **Not yet compared:** how the levels differ.
+- **The stock games** throw away the force's direction, change level at most every 0.3 s, and have feedback on unless `rumble` is passed as something other than 1.
+- **First ports with it:** San Francisco Rush and The Rock, with a Wheel feedback option in Grid Start: Off, Weak, Normal or Strong. Their steering force would hold the buzz on through bends, so they send its sudden changes and the game's collisions. All three strengths were tried by hand; Normal is the one that feels good.

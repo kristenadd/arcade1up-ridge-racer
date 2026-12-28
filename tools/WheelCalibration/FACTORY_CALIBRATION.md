@@ -6,9 +6,9 @@ Reverse-engineered from the stock launcher APK (`com.arcade` 1.0.23), classes
 and `MyFunc`). Nothing here was run against the wheel; it's read from the decompiled code.
 
 This is the reference for anyone adding a real calibration write to
-[`tools/WheelCalibration`](.). See the caveat at the end: on this cabinet an ordinary app
-can *send* these bytes (through `com.fjtech.ComAssistant`) but can't *read the replies*, so
-the two-pass verify below can't be observed by us — only by the stock app.
+[`tools/WheelCalibration`](.). See the caveat at the end: an ordinary app has no known way to
+send these bytes. (`com.fjtech.ComAssistant` was thought to be one, but it writes to
+`/dev/ttyS1`, not to this port. Corrected 2026-12-27.)
 
 ## Transport
 
@@ -127,15 +127,14 @@ to RetroArch), not just one app.
 
 ## What this means for our own tool
 
-- We can **send** `A60FF5 + g[] + FF10` through the exported `com.fjtech.ComAssistant`
-  service without the platform key (CABINET_NOTES §2), so an in-app calibration write is
-  technically possible.
-- We **cannot read the replies** through that service — it only forwards `YM01` frames — so
-  we can't observe the `A7 0E F6` / `A7 0E F5` acks, and we can't read the current `g[]`
-  back to make a before-write backup. A write would be fire-and-forget, judged only by feel.
+- We have **no known way to write calibration** from our own app. The exported
+  `com.fjtech.ComAssistant` service sends to `/dev/ttyS1`, the motor and button port, not to
+  `/dev/ttyS2`; an earlier version of this page said otherwise (corrected 2026-12-27). Don't
+  send `A60FF5` through it.
+- It doesn't pass replies back either: it only forwards `YM01` frames.
 - Our [`tools/WheelCalibration`](.) tool is a **live tester only** — it reads
   `/dev/umidokey3` (the controller's already-calibrated 0-255 output) and shows the
   wheel in degrees and the pedals in percent, with the raw values underneath. It does **not** calibrate or send any `A6` write; the
   real calibration is this stock one. (We found an ordinary app can read `/dev/ttyS2`, but
-  only the calibrated `A7 10` stream — the raw `A7 02 F2` replies are consumed by
-  ComAssistant before we can see them, so a read-back of the raw sensors isn't available.)
+  only the calibrated `A7 10` stream — no raw `A7 02 F2` replies were seen: our requests
+  went through ComAssistant, to the other port. So a read-back of the raw sensors isn't available.)
