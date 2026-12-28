@@ -895,7 +895,9 @@ GAMES = {
                                              "wheel_dpad": False, "pedal_stick": False, "rumble": "${rumble}"}},
                      "options": [BRIDGE_RUMBLE]},
         "Continental Circus": {"title": "Continental Circus", "subtitle": "Taito · 1987", "order": 2,
-                               "vars": {"set": "contcirc"}, "launch": {"controls": TAITO_CONTROLS}},
+                               "vars": {"set": "contcirc"},
+                               "launch": {"controls": {**TAITO_CONTROLS, "rumble": "${rumble}"}},
+                               "options": [BRIDGE_RUMBLE]},
         # VIEW is the nitro (button 3, RetroPad Y).
         "Top Speed": {"title": "Top Speed", "subtitle": "Taito · 1987", "order": 3, "vars": {"set": "topspeed"},
                       "launch": {"controls": {**TAITO_CONTROLS, "name": "Top Speed", "view": ["Y"], "rumble": "${rumble}"}},

@@ -58,7 +58,7 @@ index dafcf9e..fd1208f 100644
  /* Not dumped: Bubble Trouble (Golly Ghost II) */
  GAME( 1990, rthun2,   0,        default,  default,  rthun2,   ROT0,   "Namco", "Rolling Thunder 2" )
 diff --git a/src/drivers/taito_z.c b/src/drivers/taito_z.c
-index 84a10ff..0253a53 100644
+index 84a10ff..018a07b 100644
 --- a/src/drivers/taito_z.c
 +++ b/src/drivers/taito_z.c
 @@ -684,6 +684,7 @@ wrong.)
@@ -195,7 +195,29 @@ index 84a10ff..0253a53 100644
  	PORT_BIT( 0x20, IP_ACTIVE_LOW,  IPT_BUTTON1 | IPF_PLAYER1 )	/* accel */
  	PORT_BIT( 0x40, IP_ACTIVE_LOW,  IPT_UNKNOWN )
  	PORT_BIT( 0x80, IP_ACTIVE_LOW,  IPT_UNKNOWN )
-@@ -3096,12 +3120,18 @@ static MACHINE_DRIVER_START( contcirc )
+@@ -3061,6 +3085,12 @@ Contcirc road glitchiness in attract?
+ 
+ /* Contcirc vis area seems narrower than the other games... */
+ 
++static INTERRUPT_GEN( contcirc_wheel_interrupt )
++{
++	wheel_motor_contcirc();
++	irq6_line_hold();
++}
++
+ static MACHINE_DRIVER_START( contcirc )
+ 
+ 	/* basic machine hardware */
+@@ -3074,7 +3104,7 @@ static MACHINE_DRIVER_START( contcirc )
+ 
+ 	MDRV_CPU_ADD(M68000, 12000000)	/* 12 MHz ??? */
+ 	MDRV_CPU_PROGRAM_MAP(contcirc_cpub_map, 0)
+-	MDRV_CPU_VBLANK_INT(irq6_line_hold,1)
++	MDRV_CPU_VBLANK_INT(contcirc_wheel_interrupt,1)
+ 
+ 	MDRV_FRAMES_PER_SECOND(60)
+ 	MDRV_VBLANK_DURATION(DEFAULT_60HZ_VBLANK_DURATION)
+@@ -3096,12 +3126,18 @@ static MACHINE_DRIVER_START( contcirc )
  MACHINE_DRIVER_END
  
  
@@ -215,7 +237,7 @@ index 84a10ff..0253a53 100644
  
  	MDRV_CPU_ADD(Z80,16000000/4)
  	MDRV_CPU_FLAGS(CPU_AUDIO_CPU)	/* 4 MHz ??? */
-@@ -3441,7 +3471,7 @@ Contcirc, Dblaxle sound sample rom order is uncertain as sound imperfect
+@@ -3441,7 +3477,7 @@ Contcirc, Dblaxle sound sample rom order is uncertain as sound imperfect
  ROM_START( contcirc )
  	ROM_REGION( 0x40000, REGION_CPU1, 0 )	/* 256K for 68000 code (CPU A) */
  	ROM_LOAD16_BYTE( "ic25",      0x00000, 0x20000, CRC(f5c92e42) SHA1(42dfa1895e601df76d7022b83f05c4e5c843fd12) )
@@ -752,10 +774,10 @@ index 0000000..9d0e7d7
 +}
 diff --git a/src/wheel_motor.h b/src/wheel_motor.h
 new file mode 100644
-index 0000000..1a51c75
+index 0000000..63a7a38
 --- /dev/null
 +++ b/src/wheel_motor.h
-@@ -0,0 +1,8 @@
+@@ -0,0 +1,9 @@
 +#ifndef WHEEL_MOTOR_H
 +#define WHEEL_MOTOR_H
 +/* Arcade1Up Ridge Racer cabinet: how hard the wheel should shake now, 0 (not at all) to 255.
@@ -763,13 +785,14 @@ index 0000000..1a51c75
 +   strength the player chose, lets a jolt fade, and stops by itself when no more calls come. */
 +void wheel_motor_force(int force);
 +void wheel_motor_taito(unsigned int car, unsigned int hit, int wheels, unsigned int sound, unsigned int demo);	/* wheel_motor_taito.c */
++void wheel_motor_contcirc(void);
 +#endif
 diff --git a/src/wheel_motor_taito.c b/src/wheel_motor_taito.c
 new file mode 100644
-index 0000000..87867c5
+index 0000000..dca46b4
 --- /dev/null
 +++ b/src/wheel_motor_taito.c
-@@ -0,0 +1,52 @@
+@@ -0,0 +1,91 @@
 +/* Wheel feedback for Chase H.Q. and Top Speed, which share an engine. Their moving cockpits are sent
 +   codes for these same moments (crash, knock, off the road), but Chase H.Q. only does that in its
 +   Deluxe setting, which wants the motor board, so this reads the flags the codes come from. */
@@ -818,6 +841,45 @@ index 0000000..87867c5
 +			off = byte_at(car + wheels) & 6;	/* one bit for each side */
 +			force = off == 6 ? 140 : off ? 115 : 0;
 +		}
++	}
++	hitting = now;
++	wheel_motor_force(force);
++}
++
++/* Continental Circus, from the year before, has flags of its own. Once a frame, from the second 68000's
++   memory. The first hit makes the car smoke; another before a pit stop blows it up. */
++void wheel_motor_contcirc(void)
++{
++	static int crash, knock, hitting;
++	int flags, now, force = 0;
++
++	if (!(program_read_word_16be(0x84564) & 0x20))	/* only while a player races; the demo has 0x10 */
++	{
++		crash = knock = 0;
++		hitting = 1;							/* the demo's last hit can still be flagged when a race starts */
++		wheel_motor_force(0);
++		return;
++	}
++
++	flags = byte_at(0x83572);
++	now = flags & 2;							/* hit a car or something beside the road */
++	if (byte_at(0x83574) & 1)					/* blowing up, for a second and a half */
++	{
++		if (crash < 100) crash++;
++		knock = 0;
++		force = crash <= 8 ? 255 : 200 - 2 * crash;
++	}
++	else
++	{
++		crash = 0;
++		if (now && !hitting) knock = 16;
++		if (knock)
++		{
++			knock--;
++			force = 200;
++		}
++		else if ((flags & 1) && program_read_word_16be(0x845b4) >= 0x20)	/* on the grass, and moving */
++			force = 140;
 +	}
 +	hitting = now;
 +	wheel_motor_force(force);
