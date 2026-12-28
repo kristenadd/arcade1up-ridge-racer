@@ -764,6 +764,10 @@ All four run on `mame2003_plus_wheel`, started from Grid Start: the first two in
   - So the wheel has one steady strength, on or off. Bumping a car without spinning gives nothing, and the bit stays on when the car has stopped off the road.
   - On the cabinet, with injected input, in all four: level 2 on Normal, 3 on Strong, 1 on Weak, nothing on Off, off when the game was closed, 63.6 fps. On the Mac, 5.5 minutes of each demo gave none. Not yet judged by hand.
   - Backup of the cores, entries and saves: `before-final-lap` in `cabinet-backup-2026-12-28`, in the MAME core's folder.
+- **RoadBlasters has no wheel feedback signal (checked 2026-12-28):** nothing was added, and its core and entry are unchanged.
+  - Every output the emulator's board map lists, and writes to most of the unmapped addresses, were logged on the Mac for 150 seconds each of the demo and three driven games. All of it is accounted for: graphics banks and sound reset (`$860000`), sound commands (`$FE0000`), the speech chip and its pitch (6522 port B, bit 4), two LEDs and two coin counters (`$1824`-`$1827`).
+  - The words found in the program ROMs name tests for sound, switches, steering and the screen, none for a motor. A collector's pinout of the board shows a coin counter as the only output besides picture and sound.
+  - Not read: Atari's cockpit manual and schematics, which weren't available as text.
 
 ## 18. A background for each game in Grid Start (2026-12-25)
 
