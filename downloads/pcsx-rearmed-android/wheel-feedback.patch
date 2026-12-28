@@ -1,0 +1,336 @@
+diff --git a/Makefile b/Makefile
+index c72426ad..8541d193 100644
+--- a/Makefile
++++ b/Makefile
+@@ -91,6 +91,7 @@ CFLAGS += -DP_HAVE_MMAP=$(if $(NO_MMAP),0,1) \
+ CXXFLAGS += $(CFLAGS)
+ 
+ # core
++OBJS += libpcsxcore/wheel_motor.o libpcsxcore/wheel_ps1.o
+ OBJS += libpcsxcore/cdriso.o libpcsxcore/cdrom.o libpcsxcore/cdrom-async.o \
+ 	libpcsxcore/cheat.o libpcsxcore/database.o \
+ 	libpcsxcore/decode_xa.o libpcsxcore/mdec.o \
+diff --git a/frontend/libretro.c b/frontend/libretro.c
+index b5e9f536..b2d55948 100644
+--- a/frontend/libretro.c
++++ b/frontend/libretro.c
+@@ -28,6 +28,7 @@
+ #endif
+ 
+ #include "../libpcsxcore/misc.h"
++#include "../libpcsxcore/wheel_motor.h"
+ #include "../libpcsxcore/psxcounters.h"
+ #include "../libpcsxcore/psxmem_map.h"
+ #include "../libpcsxcore/new_dynarec/new_dynarec.h"
+@@ -3580,6 +3581,8 @@ void retro_run(void)
+ 
+    psxRegs.stop = 0;
+    psxCpu->Execute(&psxRegs);
++   if (in_enable_vibration)
++      wheel_ps1_frame();
+ 
+    if (pl_rearmed_cbs.fskip_dirty) {
+       if (frameskip_counter >= frameskip_interval || !pl_rearmed_cbs.fskip_force)
+@@ -4237,6 +4240,8 @@ void retro_deinit(void)
+ {
+    size_t i;
+ 
++   wheel_motor_force(0);
++
+    if (plugins_opened)
+    {
+       ClosePlugins();
+diff --git a/jni/Android.mk b/jni/Android.mk
+index 69634969..84df55f0 100644
+--- a/jni/Android.mk
++++ b/jni/Android.mk
+@@ -30,6 +30,8 @@ SOURCES_ASM  :=
+ 
+ # core
+ SOURCES_C := $(CORE_DIR)/cdriso.c \
++             $(CORE_DIR)/wheel_motor.c \
++             $(CORE_DIR)/wheel_ps1.c \
+              $(CORE_DIR)/cdrom.c \
+              $(CORE_DIR)/cdrom-async.c \
+              $(CORE_DIR)/cheat.c \
+diff --git a/libpcsxcore/pad.c b/libpcsxcore/pad.c
+index 797cf370..f2a8be16 100644
+--- a/libpcsxcore/pad.c
++++ b/libpcsxcore/pad.c
+@@ -14,6 +14,7 @@
+ #include "psxcommon.h"
+ #include "psxcounters.h"
+ #include "plugins.h"
++#include "wheel_motor.h"
+ 
+ #define REPLUG_FRAMES 32u
+ 
+@@ -153,6 +154,12 @@ static void log_pad_print(int port, int last_pos)
+ #define log_pad_print(port, last_pos)
+ #endif
+ 
++// the cabinet's wheel: a neGcon that also takes the DualShock's commands, see wheel_ps1.c
++static int is_negcon_with_motors(const PadDataS *pad)
++{
++	return pad->controllerType == PSE_PAD_TYPE_NEGCON && wheel_ps1_negcon_motors();
++}
++
+ static void initBufForRequest(PadDataS *pad, unsigned char value)
+ {
+ 	if (pad->ds.configMode) {
+@@ -173,7 +180,8 @@ static void initBufForRequest(PadDataS *pad, unsigned char value)
+ 		pad->ds.padMode = 0; // according to nocash
+ 		pad->ds.autoAnalogTried = 0;
+ 	}
+-	else if (pad->ds.padMode == 0 && value == CMD_READ_DATA_AND_VIBRATE
++	else if (!is_negcon_with_motors(pad)
++		 && pad->ds.padMode == 0 && value == CMD_READ_DATA_AND_VIBRATE
+ 		 && pad->ds.configModeUsed
+ 		 && !pad->ds.configMode
+ 		 && !pad->ds.userToggled)
+@@ -200,6 +208,10 @@ static void initBufForRequest(PadDataS *pad, unsigned char value)
+ 		case CMD_QUERY_MODEL_AND_MODE :
+ 			memcpy(pad->rxData, resp45, 8);
+ 			pad->rxData[4] = pad->ds.padMode;
++			if (is_negcon_with_motors(pad)) {
++				pad->rxData[3] = 1; // number of modes
++				pad->rxData[4] = 0; // the current one
++			}
+ 			break;
+ 		case CMD_QUERY_ACT :
+ 			memcpy(pad->rxData, resp46_00, 8);
+@@ -209,6 +221,8 @@ static void initBufForRequest(PadDataS *pad, unsigned char value)
+ 			break;
+ 		case CMD_QUERY_MODE :
+ 			memcpy(pad->rxData, resp4C_00, 8);
++			if (is_negcon_with_motors(pad))
++				pad->rxData[5] = 2; // that mode is a neGcon
+ 			break;
+ 		case CMD_VIBRATION_TOGGLE: // 4d
+ 			memcpy(pad->rxData + 2, pad->ds.cmd4dConfig, 6);
+@@ -251,6 +265,8 @@ static void reqIndex2Treatment(PadDataS *pad, unsigned char value)
+ 		case CMD_QUERY_MODE : // 4c
+ 			if (value == 1) {
+ 				memcpy(pad->rxData, resp4C_01, 8);
++				if (is_negcon_with_motors(pad))
++					pad->rxData[5] = 2;
+ 			}
+ 			break;
+ 	}
+@@ -276,6 +292,17 @@ static void ds_update_vibrate(PadDataS *pad)
+ 	}
+ }
+ 
++int PADgetWheelMotors(int *small_motor, int *large_motor)
++{
++	const PadDataS *pad = &g.pads[0];
++	// real motors stop soon after the game stops talking to the controller
++	int on = (u32)(frame_counter - pad->ds.lastUseFrame) < 60u;
++
++	*small_motor = on ? pad->VibF[0] : 0;
++	*large_motor = on ? pad->VibF[1] : 0;
++	return pad->controllerType == PSE_PAD_TYPE_NEGCON;
++}
++
+ static void adjust_analog(unsigned char *b)
+ {
+ 	// ff8 hates 0x80 for whatever reason (broken in 2d area menus),
+@@ -428,12 +455,17 @@ static unsigned char PADpoll_(int port, unsigned char value, int pos, int *more_
+ 
+ 	if (pos < sizeof(pad->txData))
+ 		pad->txData[pos] = value;
+-	if (pos == 0 && value != 0x42 && pad->controllerType != PSE_PAD_TYPE_ANALOGPAD) {
++	if (pos == 0 && value != 0x42 && pad->controllerType != PSE_PAD_TYPE_ANALOGPAD
++	    && !is_negcon_with_motors(pad)) {
+ 		pad->respSize = 1;
+ 		pad->rxData[0] = 0xff;
+ 	}
+ 
+ 	switch (pad->controllerType) {
++		case PSE_PAD_TYPE_NEGCON:
++			if (!is_negcon_with_motors(pad))
++				break;
++			// fallthrough
+ 		case PSE_PAD_TYPE_ANALOGPAD:
+ 			PADpoll_dualshock(pad, value, pos);
+ 			break;
+diff --git a/libpcsxcore/wheel_motor.c b/libpcsxcore/wheel_motor.c
+new file mode 100644
+index 00000000..9d0e7d79
+--- /dev/null
++++ b/libpcsxcore/wheel_motor.c
+@@ -0,0 +1,36 @@
++/* Sends the wheel's shaking to the cabinet's Wheel Bridge app (RidgeRacer/tools/WheelBridge,
++   MotorLink.java) as 4 bytes over UDP on this machine: 'W', 'M', 1 (the version), force.
++   An emulator core can't ask for the motor itself: that takes a bound Android service. */
++#include <sys/types.h>
++#include <sys/socket.h>
++#include <netinet/in.h>
++#include <arpa/inet.h>
++#include <fcntl.h>
++#include <string.h>
++#include "wheel_motor.h"
++
++#define WHEEL_MOTOR_PORT 55410
++
++void wheel_motor_force(int force)
++{
++	static int sock = -1, failed, last;
++	struct sockaddr_in to;
++	unsigned char msg[4];
++
++	if (failed || (force == 0 && last == 0)) return;	/* nothing to say */
++	if (sock < 0)
++	{
++		sock = socket(AF_INET, SOCK_DGRAM, 0);
++		if (sock < 0) { failed = 1; return; }
++		fcntl(sock, F_SETFL, O_NONBLOCK);
++		fcntl(sock, F_SETFD, FD_CLOEXEC);
++	}
++	last = force;
++	msg[0] = 'W'; msg[1] = 'M'; msg[2] = 1;
++	msg[3] = force < 0 ? 0 : force > 255 ? 255 : force;
++	memset(&to, 0, sizeof(to));
++	to.sin_family = AF_INET;
++	to.sin_port = htons(WHEEL_MOTOR_PORT);
++	to.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
++	sendto(sock, msg, sizeof(msg), 0, (struct sockaddr *)&to, sizeof(to));	/* off the cabinet nobody listens */
++}
+diff --git a/libpcsxcore/wheel_motor.h b/libpcsxcore/wheel_motor.h
+new file mode 100644
+index 00000000..4990af51
+--- /dev/null
++++ b/libpcsxcore/wheel_motor.h
+@@ -0,0 +1,14 @@
++#ifndef WHEEL_MOTOR_H
++#define WHEEL_MOTOR_H
++/* Arcade1Up Ridge Racer cabinet: how hard the wheel should shake now, 0 (not at all) to 255.
++   Call it once a frame while a race is on. The Wheel Bridge app drives the motor; it sets the
++   strength the player chose, lets a jolt fade, and stops by itself when no more calls come. */
++void wheel_motor_force(int force);
++
++/* wheel_ps1.c: */
++void wheel_ps1_frame(void);		/* after each frame: the game's own controller vibration goes to the wheel */
++int wheel_ps1_negcon_motors(void);	/* does this disc get a neGcon that takes DualShock commands? */
++
++/* pad.c: what the game last sent the first controller's motors. Returns 1 if it's a neGcon. */
++int PADgetWheelMotors(int *small_motor, int *large_motor);
++#endif
+diff --git a/libpcsxcore/wheel_ps1.c b/libpcsxcore/wheel_ps1.c
+new file mode 100644
+index 00000000..36673922
+--- /dev/null
++++ b/libpcsxcore/wheel_ps1.c
+@@ -0,0 +1,112 @@
++/* Arcade1Up Ridge Racer cabinet: a PlayStation game's own controller vibration, sent to the wheel's motor.
++
++   To the games the cabinet's wheel is a neGcon, for its analog twist, and a real neGcon has no motors.
++   Only values the game works out itself are passed on. How to get them depends on the disc:
++   - Some games send vibration to any controller that takes the DualShock's commands, so pad.c gives
++     the neGcon those commands. Only for these discs: others then stop reading the wheel.
++   - Gran Turismo 2 works out the strength with any controller but doesn't send it to a neGcon,
++     so it's read from the game's memory.
++   - R4 and V-Rally 2 check the controller's type first. That check is changed in the game's code,
++     and the strength is read from memory.
++   Other discs still get their vibration if the player picks a DualShock. */
++#include <string.h>
++#include "psxcommon.h"
++#include "misc.h"
++#include "r3000a.h"
++#include "psxmem.h"
++#include "wheel_motor.h"
++
++#define SMALL_MOTOR 110		/* the small motor is only on or off: the wheel's lightest strength */
++#define MAX_CODE 3
++
++struct code { u32 addr, from, to; };
++
++static const struct disc {
++	char id[10];
++	u8 negcon_motors;
++	u8 halfwords;			/* signed 16-bit strengths, times 16 */
++	u32 small_motor, large_motor;	/* addresses, 0 = not used */
++	struct code code[MAX_CODE];	/* game code that must be there, and what to change it to */
++} discs[] = {
++	{ "SCUS94474", 1 },	/* Colin McRae Rally */
++	{ "SLUS01222", 1 },	/* Colin McRae Rally 2.0 */
++	{ "SCUS94194", 1 },	/* Gran Turismo */
++	{ "SCUS94247", 1 },	/* Rally Cross 2 */
++	{ "SLUS00611", 1 },	/* TOCA Championship Racing */
++	{ "SLUS00996", 1 },	/* TOCA 2 */
++	{ "SLUS00865", 1 },	/* WipEout 3 */
++	/* Gran Turismo 2, Arcade and Simulation: nothing is changed, only checked, so that the
++	   address is read in races and not in the menus, which are other programs */
++	{ "SCUS94455", 0, 1, 0x0a9272, 0x0a9274, { { 0x042ec0, 0xa2c30762, 0xa2c30762 } } },
++	{ "SCUS94488", 0, 1, 0x0a9272, 0x0a9274, { { 0x042ec0, 0xa2c30762, 0xa2c30762 } } },
++	/* R4: always the DualShock's strengths, not the older controller's on and off */
++	{ "SLUS00797", 0, 0, 0x0f3c01, 0x0f3c02,
++	  { { 0x04bc28, 0x1040000d, 0 }, { 0x04bd00, 0x1040000d, 0 }, { 0x04bdb8, 0x10400003, 0 } } },
++	/* V-Rally 2: any other controller takes the DualShock's branch, instead of "no vibration" */
++	{ "SLUS01003", 0, 0, 0x0d67c0, 0x0d67c1, { { 0x04fa5c, 0x1621005a, 0x1621003b } } },
++};
++
++static const struct disc *find_disc(void)
++{
++	static char id[sizeof(CdromId)];
++	static const struct disc *found;
++	size_t i;
++
++	if (memcmp(id, CdromId, sizeof(id))) {
++		memcpy(id, CdromId, sizeof(id));
++		found = NULL;
++		for (i = 0; i < sizeof(discs) / sizeof(discs[0]); i++)
++			if (!strncmp(discs[i].id, CdromId, 9))
++				found = &discs[i];
++	}
++	return found;
++}
++
++int wheel_ps1_negcon_motors(void)
++{
++	const struct disc *d = find_disc();
++	return d && d->negcon_motors;
++}
++
++/* The race code comes and goes in memory, so look each frame. Returns 1 if all of it is there. */
++static int change_code(const struct disc *d)
++{
++	int i, n;
++
++	for (n = 0; n < MAX_CODE && d->code[n].addr; n++) {
++		u32 now = psxMu32(d->code[n].addr);
++		if (now != d->code[n].from && now != d->code[n].to)
++			return 0;
++	}
++	for (i = 0; i < n; i++) {
++		if (psxMu32(d->code[i].addr) == d->code[i].to)
++			continue;
++		psxMu32ref(d->code[i].addr) = SWAP32(d->code[i].to);
++		psxCpu->Clear(d->code[i].addr, 1);
++	}
++	return 1;
++}
++
++static int strength(const struct disc *d, u32 addr)
++{
++	int v;
++
++	if (!d->halfwords)
++		return psxMu8(addr);
++	v = (s16)psxMu16(addr) >> 4;
++	return v < 0 ? -v : v;
++}
++
++void wheel_ps1_frame(void)
++{
++	const struct disc *d = find_disc();
++	int small_motor, large_motor;
++
++	if (PADgetWheelMotors(&small_motor, &large_motor) && d && d->large_motor && change_code(d)) {
++		small_motor = strength(d, d->small_motor);
++		large_motor = strength(d, d->large_motor);
++	}
++	if (small_motor && large_motor < SMALL_MOTOR)
++		large_motor = SMALL_MOTOR;
++	wheel_motor_force(large_motor);
++}

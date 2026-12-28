@@ -134,6 +134,15 @@ MODEL2_LAUNCH = {"extras": {"rumble": "${rumble}"}}
 # inverted: the "shift_up" key is the lever pushed up, which shifts DOWN.
 PS1_CONTROLS = {"name": "PS1 neGcon", "gas": [], "brake": [], "shift_up": ["L"], "shift_down": ["R"],
                 "view": ["X"], "live": ["A"], "wheel_dpad": False, "wheel_modes": True}
+# The PS1 games that send a controller vibration, on a core that passes it to the wheel's motor
+# (downloads/pcsx-rearmed-android). The others send none and stay on the stock core. Destruction
+# Derby Raw sends one too, but it doesn't read a neGcon.
+PS1_WHEEL_GAMES = {"Colin McRae Rally (USA)", "Colin McRae Rally 2.0 (USA)", "Gran Turismo (USA)",
+                   "Gran Turismo 2 (USA) (Arcade Mode)", "Gran Turismo 2 (USA) (Simulation Mode)",
+                   "Need for Speed - V-Rally 2 (USA)", "R4 - Ridge Racer Type 4 (USA)", "Rally Cross 2 (USA)",
+                   "TOCA 2 - Touring Car Challenge (USA)", "TOCA Championship Racing (USA)", "WipEout 3 (USA)"}
+PS1_WHEEL = {"vars": {"core": "pcsx_rearmed_wheel"}, "launch": {"controls": {"rumble": "${rumble}"}},
+             "options": [BRIDGE_RUMBLE]}
 
 SYSTEMS = {
     "Ridge Racer": {
@@ -1155,6 +1164,8 @@ def main():
             if stem.endswith(".background"):
                 continue   # a game's own background, not a game
             game = dict(known.get(stem) or console_game(stem))
+            if sysname == "Playstation" and stem in PS1_WHEEL_GAMES:
+                game = merged(game, PS1_WHEEL)
             game.setdefault("logo", fn)
             write_json(os.path.join(odir, stem + ".json"), game, force)
             n += 1
