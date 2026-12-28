@@ -127,6 +127,7 @@ From each port's source on 2026-12-27. San Francisco Rush and The Rock are wired
 | Port | What's there | Work |
 |---|---|---|
 | **San Francisco Rush, The Rock** | `k_last_swforce`, -127 to 127, and the game's collision events (`src/wheel_shake.h`) | **Done** 2026-12-27; strength set by hand on the wheel |
+| **Dirt Dash** | The surface kick and the jumps of the sideways pull, two of the terms the game adds up into its steering force (`dd_shake` in `dirtdash/src/dd_game.c`) | **Done** 2026-12-27; tested from the log, strength not yet judged by hand |
 | **California Speed** | `outputs.wheel_force`, signed byte (`machine/seattle.cpp`) | **Ready**: a steering force, so start from `wheel_shake.h`, divided by 128 |
 | **OutRunners** | `world->wheel_motor[seat]`, bits for off-road and crashes. The game's STEERING WHEEL REACTION setting must be on | **Ready**: on or off, so use `setLevel` |
 | **Out Run** (Cannonball) | `OOutputs::D_MOTOR`, already sent to `input.set_rumble` (`src/main/main.cpp`) | **Ready**: on or off |

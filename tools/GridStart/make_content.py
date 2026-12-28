@@ -676,7 +676,8 @@ GAMES = {
         "Dirt Dash": {"title": "Dirt Dash", "subtitle": "Namco · 1995 · native port", "order": 1995,
                       "launcher": "app", "vars": {"package": "com.kaddington.dirtdash"},
                       "launch": {"activity": "com.kaddington.namco22.GameActivity",
-                                 "extras": {"difficulty": "${difficulty}", "free_play": "${free_play}"},
+                                 "extras": {"difficulty": "${difficulty}", "free_play": "${free_play}",
+                                            "rumble": "${rumble}"},
                                  "flags": ["clear_task"]},
                       # The game's own operator settings: difficulty A-D (B from the factory), and free play.
                       "options": [
@@ -686,6 +687,9 @@ GAMES = {
                           {"id": "free_play", "label": "Free play", "default": "1",
                            "values": [{"label": "On", "value": "1", "vars": {"coin": ""}},
                                       {"label": "Off", "value": "0", "vars": {"coin": "Insert coin (2 to play)"}}]},
+                          {"id": "rumble", "label": "Wheel feedback", "default": "normal",
+                           "values": [{"label": "Off", "value": "off"}, {"label": "Weak", "value": "weak"},
+                                      {"label": "Normal", "value": "normal"}, {"label": "Strong", "value": "strong"}]},
                       ],
                       "splash": {"gas": "Gas / start", "start": "View / select", "view": "View / select", "live": "${coin}"}},
     },
