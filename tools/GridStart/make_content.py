@@ -306,6 +306,33 @@ def daytona2(edition, order, package):
             ]}
 
 
+# Both Side by Side apps (sidebyside-recomp) share their activity class and options. Only the first has wheel feedback.
+def side_by_side(title, year, package, rumble=False):
+    extras = {"difficulty": "${difficulty}", "free_play": "${free_play}"}
+    options = [
+        {"id": "difficulty", "label": "Difficulty", "default": "1",
+         "values": [{"label": "Easy", "value": "0"}, {"label": "Normal", "value": "1"},
+                    {"label": "Hard", "value": "2"}, {"label": "Hardest", "value": "3"}]},
+        {"id": "free_play", "label": "Free play", "default": "1",
+         "values": [{"label": "On", "value": "1"}, {"label": "Off", "value": "0"}]},
+    ]
+    if rumble:
+        extras["rumble"] = "${rumble}"
+        options.append({"id": "rumble", "label": "Wheel feedback", "default": "normal",
+                        "values": [{"label": "Off", "value": "off"}, {"label": "Weak", "value": "weak"},
+                                   {"label": "Normal", "value": "normal"}, {"label": "Strong", "value": "strong"}]})
+    extras["resolution"] = "${resolution}"
+    options.append({"id": "resolution", "label": "Resolution", "default": "native",
+                    "values": [{"label": "1x (arcade)", "value": "1"}, {"label": "2x", "value": "2"},
+                               {"label": "Native", "value": "native"}]})
+    return {"title": title, "subtitle": f"Taito · {year} · native port", "order": year,
+            "launcher": "app", "vars": {"package": package},
+            "launch": {"activity": "com.kaddington.sidebyside.SbsActivity", "extras": extras},
+            "options": options,
+            "splash": {"start": "Start / decide / change view", "view": "Change view", "live": "Coin",
+                       "lever_up": "Shift down", "lever_down": "Shift up", "quit": "Press START + LIVE to quit"}}
+
+
 # Arcade games, by image name. "set" when the ROM set differs from the image name.
 GAMES = {
     "Ridge Racer": RIDGE_GAMES,
@@ -365,6 +392,44 @@ GAMES = {
                 {"id": "difficulty", "label": "Difficulty", "default": "8",
                  "values": [{"label": "Very easy", "value": "0"}, {"label": "Easy", "value": "4"},
                             {"label": "Normal", "value": "8"}, {"label": "Hard", "value": "12"},
+                            {"label": "Very hard", "value": "15"}]},
+                {"id": "free_play", "label": "Free play", "default": "1",
+                 "values": [{"label": "On", "value": "1"}, {"label": "Off", "value": "0"}]},
+                {"id": "rumble", "label": "Wheel feedback", "default": "normal",
+                 "values": [{"label": "Off", "value": "off"}, {"label": "Weak", "value": "weak"},
+                            {"label": "Normal", "value": "normal"}, {"label": "Strong", "value": "strong"}]},
+            ]},
+        # Emergency Call Ambulance as a native recompiled port (emergencycallambulance-decomp).
+        "Emergency Call Ambulance": {
+            "title": "Emergency Call Ambulance", "subtitle": "Sega · 1999 · native port", "order": 6,
+            "launcher": "app", "vars": {"package": "local.eca.recomp"},
+            "launch": {"activity": ".AmbulanceActivity",
+                       "extras": {"difficulty": "${difficulty}", "free_play": "${free_play}",
+                                  "rumble": "${rumble}"},
+                       "flags": ["clear_task"]},
+            "options": [
+                {"id": "difficulty", "label": "Difficulty", "default": "2",
+                 "values": [{"label": "Very easy", "value": "0"}, {"label": "Easy", "value": "1"},
+                            {"label": "Normal", "value": "2"}, {"label": "Hard", "value": "3"},
+                            {"label": "Very hard", "value": "4"}]},
+                {"id": "free_play", "label": "Free play", "default": "1",
+                 "values": [{"label": "On", "value": "1"}, {"label": "Off", "value": "0"}]},
+                {"id": "rumble", "label": "Wheel feedback", "default": "normal",
+                 "values": [{"label": "Off", "value": "off"}, {"label": "Weak", "value": "weak"},
+                            {"label": "Normal", "value": "normal"}, {"label": "Strong", "value": "strong"}]},
+            ]},
+        # Le Mans 24 as a native recompiled port (lemans24-decomp). Its difficulties go from 0 to 15.
+        "Le Mans 24": {
+            "title": "Le Mans 24", "subtitle": "Sega · 1997 · native port", "order": 7,
+            "launcher": "app", "vars": {"package": "local.lemans24.recomp"},
+            "launch": {"activity": ".LeMansActivity",
+                       "extras": {"difficulty": "${difficulty}", "free_play": "${free_play}",
+                                  "rumble": "${rumble}"},
+                       "flags": ["clear_task"]},
+            "options": [
+                {"id": "difficulty", "label": "Difficulty", "default": "7",
+                 "values": [{"label": "Very easy", "value": "0"}, {"label": "Easy", "value": "3"},
+                            {"label": "Normal", "value": "7"}, {"label": "Hard", "value": "11"},
                             {"label": "Very hard", "value": "15"}]},
                 {"id": "free_play", "label": "Free play", "default": "1",
                  "values": [{"label": "On", "value": "1"}, {"label": "Off", "value": "0"}]},
@@ -483,7 +548,7 @@ GAMES = {
                  "vars": {"package": "io.github.radmobile"},
                  "launch": {"activity": ".RadMobileActivity",
                             "extras": {"region": "${region}", "free_play": "${free_play}",
-                                       "difficulty": "${difficulty}"},
+                                       "difficulty": "${difficulty}", "resolution": "${resolution}"},
                             "flags": ["clear_task"]},
                  "options": [
                      {"id": "region", "label": "Version", "default": "world",
@@ -493,6 +558,9 @@ GAMES = {
                      {"id": "difficulty", "label": "Difficulty", "default": "8",
                       "values": [{"label": {4: "4 (easiest)", 8: "8 (normal)", 12: "12 (hardest)"}.get(n, str(n)),
                                   "value": str(n)} for n in range(4, 13)]},
+                     # 3x drops to about 50 fps in a race on the cabinet, so it isn't offered
+                     {"id": "resolution", "label": "Resolution", "default": "1",
+                      "values": [{"label": "Arcade", "value": "1"}, {"label": "2x (sharper distance)", "value": "2"}]},
                  ]},
         # Rad Rally runs as a native port (its own app, radrally-recomp), at a full 60 fps;
         # FBNeo reached 37-56.
@@ -760,6 +828,56 @@ GAMES = {
     "Konami": {
         "WEC Le Mans 24": {"title": "WEC Le Mans 24", "subtitle": "Konami · 1986", "order": 1986, "vars": {"set": "wecleman"}},
         "Hot Chase": {"title": "Hot Chase", "subtitle": "Konami · 1988", "order": 1988, "vars": {"set": "hotchase"}},
+        # GTI Club as a native port (gticlub-decomp). LIVE is the handbrake as well as the coin.
+        "GTI Club": {
+            "title": "GTI Club", "subtitle": "Konami · 1996 · native port", "order": 1996,
+            "launcher": "app", "vars": {"package": "com.kaddington.gticlub"},
+            "launch": {"activity": ".GtiActivity",
+                       "extras": {"free_play": "${free_play}", "difficulty": "${difficulty}", "gears": "${gears}",
+                                  "fps": "${fps}", "resolution": "${resolution}", "rumble": "${rumble}"}},
+            "options": [
+                {"id": "difficulty", "label": "Difficulty", "default": "2",
+                 "values": [{"label": "Easy", "value": "1"}, {"label": "Medium", "value": "2"},
+                            {"label": "Hard", "value": "3"}]},
+                {"id": "gears", "label": "Gears", "default": "auto",
+                 "values": [{"label": "Automatic", "value": "auto"}, {"label": "Manual", "value": "manual"}]},
+                {"id": "free_play", "label": "Free play", "default": "1",
+                 "values": [{"label": "On", "value": "1"}, {"label": "Off", "value": "0"}]},
+                {"id": "rumble", "label": "Wheel feedback", "default": "normal",
+                 "values": [{"label": "Off", "value": "off"}, {"label": "Weak", "value": "weak"},
+                            {"label": "Normal", "value": "normal"}, {"label": "Strong", "value": "strong"}]},
+                {"id": "fps", "label": "Frame rate", "default": "60",
+                 "values": [{"label": "60 fps", "value": "60"}, {"label": "30 fps (arcade)", "value": "30"}]},
+                {"id": "resolution", "label": "Resolution", "default": "native",
+                 "values": [{"label": "1x (arcade)", "value": "1"}, {"label": "2x", "value": "2"},
+                            {"label": "Native", "value": "native"}]},
+            ],
+            "splash": {"start": "Start / change view", "view": "Start / change view", "live": "Handbrake / coin",
+                       "lever_up": "Shift down", "lever_down": "Shift up", "quit": "Press START + LIVE to quit"}},
+        # Thrill Drive as a native port (thrilldrive-decomp). Its test menu has difficulties 1 to 8.
+        "Thrill Drive": {
+            "title": "Thrill Drive", "subtitle": "Konami · 1998 · native port", "order": 1998,
+            "launcher": "app", "vars": {"package": "com.kaddington.thrilldrive"},
+            "launch": {"activity": ".ThrillActivity",
+                       "extras": {"difficulty": "${difficulty}", "free_play": "${free_play}",
+                                  "rumble": "${rumble}", "resolution": "${resolution}"}},
+            "options": [
+                {"id": "difficulty", "label": "Difficulty", "default": "4",
+                 "values": [{"label": {1: "1 (easiest)", 4: "4 (factory)", 8: "8 (hardest)"}.get(n, str(n)),
+                             "value": str(n)} for n in range(1, 9)]},
+                {"id": "free_play", "label": "Free play", "default": "1",
+                 "values": [{"label": "On", "value": "1"}, {"label": "Off", "value": "0"}]},
+                {"id": "rumble", "label": "Wheel feedback", "default": "normal",
+                 "values": [{"label": "Off", "value": "off"}, {"label": "Weak", "value": "weak"},
+                            {"label": "Normal", "value": "normal"}, {"label": "Strong", "value": "strong"}]},
+                {"id": "resolution", "label": "Resolution", "default": "native",
+                 "values": [{"label": "1x (arcade)", "value": "1"}, {"label": "2x", "value": "2"},
+                            {"label": "Native", "value": "native"}]},
+            ],
+            # The system's splash labels both ways of the lever as one, so "shifter" is cleared here.
+            "splash": {"start": "Start / change view", "view": "Start / change view", "live": "Handbrake / coin",
+                       "shifter": "", "lever_up": "Shift down", "lever_down": "Shift up",
+                       "quit": "Press START + LIVE to quit"}},
     },
     "Taito": {
         # MAME's buttons 1-4 (RetroPad B, A, Y, X) are gas, brake, turbo and the low/high gear toggle.
@@ -772,6 +890,8 @@ GAMES = {
         # VIEW is the nitro (button 3, RetroPad Y).
         "Top Speed": {"title": "Top Speed", "subtitle": "Taito · 1987", "order": 3, "vars": {"set": "topspeed"},
                       "launch": {"controls": {**TAITO_CONTROLS, "name": "Top Speed", "view": ["Y"]}}},
+        "Side by Side": side_by_side("Side by Side", 1996, "com.kaddington.sidebyside", rumble=True),
+        "Side by Side 2": side_by_side("Side by Side 2", 1997, "com.kaddington.sidebyside2"),
     },
     "Dreamcast": {
         # Flycast Lite draws none of its on-screen text, so it stays on the stock core.
