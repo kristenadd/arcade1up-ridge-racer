@@ -122,7 +122,7 @@ The last column comes from replaying recorded races. In careful driving the moto
 
 ## Which ports have a force to send
 
-Checked against each port's source on 2026-12-28. **Done** means that the port drives the motor and has the Off, Weak, Normal and Strong setting. Only San Francisco Rush and The Rock have had their strength set by hand on the wheel. Rad Mobile, Rad Rally and the RetroArch games other than WEC Le Mans 24 and Hot Chase have no wheel feedback yet.
+Checked against each port's source on 2026-12-28. **Done** means that the port drives the motor and has the Off, Weak, Normal and Strong setting. Only San Francisco Rush and The Rock have had their strength set by hand on the wheel. Rad Mobile, Rad Rally and the RetroArch games other than WEC Le Mans 24, Hot Chase, Chase H.Q. and Top Speed have no wheel feedback yet.
 
 | Port | What's there | Work |
 |---|---|---|
@@ -147,6 +147,7 @@ Checked against each port's source on 2026-12-28. **Done** means that the port d
 | **Turbo OutRun** | `tor_wheel_motor()`: the game's own on/off signal, bit 5 of the output port at 0x20, in the World and Japan versions only. The cockpit versions send nothing and the deluxe one moves the cabinet | **Done** 2026-12-27: levels 1, 2 and 4; strength not yet judged by hand |
 | **WEC Le Mans 24** (MAME 2003-Plus) | The game's vibration motor, bit 4 of `$140031`, with its counters for a knock (`$4049a`) and a crash (`$40448`), sent to the Wheel Bridge (`wecleman_vibration_w` in `downloads/mame2003-plus-android/wheel-games.patch`) | **Done** 2026-12-28; strength not yet judged by hand |
 | **Hot Chase** (MAME 2003-Plus) | What the game's own vibration goes by: `$61078` = 4 in a crash, bits 0-1 of `$6107f` off the road, only while the car moves (`hotchase_interrupt` in the same patch). Its vibration switch, DSW 2-5, stays off | **Done** 2026-12-28; strength not yet judged by hand |
+| **Chase H.Q.** and **Top Speed** (MAME 2003-Plus) | The flags behind their moving cockpits' codes: a collision (bit 5 of `$10040f`, `$40410f`), a crash (bit 7 of `$100425`, `$404125`) and each side off the road (bits 1-2 of `$10a048`, `$402844`), only while a player races (`wheel_motor_taito.c` in the same patch) | **Done** 2026-12-28; strength not yet judged by hand |
 | **Other RetroArch games** | RetroArch sends rumble to Android, which doesn't reach the motor | Change the core to call `wheel_motor_force`: see below |
 
 ### RetroArch games

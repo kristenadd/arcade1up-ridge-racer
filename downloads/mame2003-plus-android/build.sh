@@ -6,7 +6,8 @@
 #                        Circus and Top Speed (steering, analog gas and brake, gear); START also
 #                        inserts the coin on all six, which have no free play setting. WEC Le Mans 24
 #                        and Hot Chase: steering, analog gas over the pedal's whole travel, free play, mph.
-#                        Both also send their wheel feedback to the Wheel Bridge (0.5)
+#                        Both, Chase H.Q. and Top Speed also
+#                        send their wheel feedback to the Wheel Bridge (0.5)
 # Usage: build.sh [empty work directory]
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
