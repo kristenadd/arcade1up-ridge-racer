@@ -122,7 +122,7 @@ The last column comes from replaying recorded races. In careful driving the moto
 
 ## Which ports have a force to send
 
-From each port's source on 2026-12-27. San Francisco Rush and The Rock are wired up; the rest are not. "Ready" means that the value exists; its scale still needs checking on the wheel.
+From each port's source on 2026-12-27. San Francisco Rush, The Rock and Out Run are wired up; the rest are not. "Ready" means that the value exists; its scale still needs checking on the wheel.
 
 | Port | What's there | Work |
 |---|---|---|
@@ -130,7 +130,7 @@ From each port's source on 2026-12-27. San Francisco Rush and The Rock are wired
 | **Dirt Dash** | The surface kick and the jumps of the sideways pull, two of the terms the game adds up into its steering force (`dd_shake` in `dirtdash/src/dd_game.c`) | **Done** 2026-12-27; tested from the log, strength not yet judged by hand |
 | **California Speed** | The game's own force, -127 to 127, and the jolts it gives the wheel (native port, midv-recomp `pc/calspeed`; `pc/src/input/wheel_shake.h`) | **Done** 2026-12-27; strength not yet judged by hand |
 | **OutRunners** | Port D bit 4 of the first I/O chip, on off the road and in crashes; the car's state tells the two apart (`ports/android/wheel.c`) | **Done** 2026-12-27; Weak 1 and 2, Normal 2 and 3, Strong 3 and 4 (off the road, crash); tested from the log, strength not yet judged by hand |
-| **Out Run** (Cannonball) | `OOutputs::D_MOTOR`, already sent to `input.set_rumble` (`src/main/main.cpp`) | **Ready**: on or off |
+| **Out Run** (Cannonball) | Effects made from game state: crashes, traffic, rough ground, gears, tyre slip (`src/main/android/wheel_shake.hpp`) | **Done** 2026-12-27; tested from the log, strength not yet judged by hand |
 | **OutRun 2006** | The C2C Xbox vibration, `w.vibration.left` / `.right`, 0 to 0.75 (`race_player_car.cpp`), as jolts (`android/source/wheel_shake.hpp`) | **Done** 2026-12-27; strength not yet judged by hand |
 | **Scud Race** | The drive board's own rumble, strong for a hit and weak for rough driving, 0 when cruising, so no filter is needed (`ScudActivity.java`, `shake`) | **Done** 2026-12-27; strength not yet judged by hand |
 | **Cruis'n USA, World, Exotica, Off Road Challenge** | `wheel_motor`, a signed byte, and the hits, landings and ground read from the game's memory (midv-recomp, `pc/src/input/wheel_shake.h`) | **Done** 2026-12-27; strength not yet judged by hand |

@@ -407,7 +407,8 @@ GAMES = {
                    "vars": {"package": "io.github.cannonballdx"},
                    "launch": {"activity": ".CannonBallActivity",
                               "extras": {"difficulty": "${difficulty}", "free_play": "${free_play}",
-                                         "timer": "${timer}", "transmission": "${transmission}"},
+                                         "timer": "${timer}", "transmission": "${transmission}",
+                                         "rumble": "${rumble}"},
                               "flags": ["clear_task"]},
                    "options": [
                        difficulty(KEISHO_DIFF),
@@ -417,6 +418,9 @@ GAMES = {
                         "values": [{"label": "On", "value": "1"}, {"label": "Off", "value": "0"}]},
                        {"id": "transmission", "label": "Transmission", "default": "manual",
                         "values": [{"label": "Manual", "value": "manual"}, {"label": "Automatic", "value": "auto"}]},
+                       {"id": "rumble", "label": "Wheel feedback", "default": "normal",
+                        "values": [{"label": "Off", "value": "off"}, {"label": "Weak", "value": "weak"},
+                                   {"label": "Normal", "value": "normal"}, {"label": "Strong", "value": "strong"}]},
                    ]},
         # Turbo OutRun runs as a native port (its own app, turbo-outrun-recomp), at a full 60 fps. The entry
         # keeps the art's name, toutrun3; the region picks the ROM set.
