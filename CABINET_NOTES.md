@@ -768,6 +768,10 @@ All four run on `mame2003_plus_wheel`, started from Grid Start: the first two in
   - Every output the emulator's board map lists, and writes to most of the unmapped addresses, were logged on the Mac for 150 seconds each of the demo and three driven games. All of it is accounted for: graphics banks and sound reset (`$860000`), sound commands (`$FE0000`), the speech chip and its pitch (6522 port B, bit 4), two LEDs and two coin counters (`$1824`-`$1827`).
   - The words found in the program ROMs name tests for sound, switches, steering and the screen, none for a motor. A collector's pinout of the board shows a coin counter as the only output besides picture and sound.
   - Not read: Atari's cockpit manual and schematics, which weren't available as text.
+- **Pole Position I and II have no wheel feedback signal (checked 2026-12-28):** nothing was added, and their core and entries are unchanged.
+  - Logged on the Mac for 150 seconds each of the demo and four kinds of driving, with crashes and grass: the control latch (`$A000`-`$A007`), the engine sound writes, writes the main CPU's map doesn't cover, and the output pins of the I/O and noise chips, which run their real programs in FBNeo. All of it is accounted for: picture, sound, CPU and pedal control, wheel and switch reading, the coin counter and the start light (51XX port P, bits 3 and 1).
+  - Crashes and skids reach only the noise chip (54XX), as sound. The test menu words found in the ROMs are for sound, steering, pedals and shifter, none for a motor.
+  - Not read: the cockpit manuals and schematics, which weren't available.
 
 ## 18. A background for each game in Grid Start (2026-12-25)
 

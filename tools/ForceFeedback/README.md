@@ -153,6 +153,7 @@ Checked against each port's source on 2026-12-28. **Done** means that the port d
 | **Super Monaco GP** (FBNeo) | The byte the game sends its own wheel motor, `$140003`: the low four bits of `$80`-`$bf` say what shakes it, from a kerb to a crash (`SmgpWheelWrite` in `downloads/fbneo-sega16-android/super-monaco-gp.patch`) | **Done** 2026-12-28; strength not yet judged by hand |
 | **Final Lap 1, 2, 3** (MAME 2003-Plus) and **R** (FBNeo) | The byte the games send the deluxe machine's moving seat: bit 6, on while the car spins or has a wheel off the road (`finallap_wheel_motor` in `wheel-games.patch`, `DrvFrame` in `downloads/fbneo-namcofl-android/namco-system-fl.patch`). On or off, so one strength | **Done** 2026-12-28; strength not yet judged by hand |
 | **RoadBlasters** (MAME 2003-Plus) | The game sends none: its outputs are only picture, sound, LEDs and coin counters (checked 2026-12-28) | **None to add** |
+| **Pole Position I and II** (FBNeo) | The games send none: their outputs are only picture, sound, the start light and the coin counter (checked 2026-12-28) | **None to add** |
 | **Other RetroArch games** | RetroArch sends rumble to Android, which doesn't reach the motor | Change the core to call `wheel_motor_force`: see below |
 
 ### RetroArch games
