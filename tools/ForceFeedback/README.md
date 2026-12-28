@@ -122,7 +122,7 @@ The last column comes from replaying recorded races. In careful driving the moto
 
 ## Which ports have a force to send
 
-From each port's source on 2026-12-27. San Francisco Rush, The Rock and Out Run are wired up; the rest are not. "Ready" means that the value exists; its scale still needs checking on the wheel.
+Checked against each port's source on 2026-12-28. **Done** means that the port drives the motor and has the Off, Weak, Normal and Strong setting. Only San Francisco Rush and The Rock have had their strength set by hand on the wheel. Rad Mobile, Rad Rally and the RetroArch games have no wheel feedback yet.
 
 | Port | What's there | Work |
 |---|---|---|
@@ -135,12 +135,14 @@ From each port's source on 2026-12-27. San Francisco Rush, The Rock and Out Run 
 | **Scud Race** | The drive board's own rumble, strong for a hit and weak for rough driving, 0 when cruising, so no filter is needed (`ScudActivity.java`, `shake`) | **Done** 2026-12-27; strength not yet judged by hand |
 | **Cruis'n USA, World, Exotica, Off Road Challenge** | `wheel_motor`, a signed byte, and the hits, landings and ground read from the game's memory (midv-recomp, `pc/src/input/wheel_shake.h`) | **Done** 2026-12-27; strength not yet judged by hand |
 | **Hard Drivin', Race Drivin'** | Rough ground and crashes from the game's sound commands, knocks from the road's own force before the game adds its spring and friction (`src/port/wheel_shake.h`) | **Done** 2026-12-27; tested from the log, strength not yet judged by hand |
-| **GTI Club, Thrill Drive** | `Board::motor`, written by `handle_motor` | Decode it; the start-up wheel test is skipped, so its use there is no guide |
+| **GTI Club** | The byte the game sends its wheel motor (`Board::motor`): its sudden changes, and a thump when a collision begins (`src/shake.h`) | **Done** 2026-12-27; strength not yet judged by hand |
+| **Thrill Drive** | The byte the game sends its wheel motor: its sudden changes, and the shudder in bit 5 (`src/wheel_shake.h`) | **Done** 2026-12-27; no check by hand recorded |
 | **Power Drift** | The upright's own wheel motor, on or off: port H bit 1, not port D, which tilts the moving cabinet (`pd_wheel_motor()`, `src/core/core.cpp`) | **Done** 2026-12-27, with `setLevel` 2, 3 or 4; strength not yet judged by hand |
 | **Keisho** (Daytona, Sega Rally, INDY 500, STCC, Super GT 24h, Over Rev, Virtua Racing, Virtua Formula) | The bytes each game sends its drive board, as jolts; for the two Virtua games, crashes from drops in the car's speed (`src/osd/wheel_shake.cpp`) | **Done** 2026-12-27; strength not yet judged by hand |
 | **Le Mans 24** | `controls.rumble` values, not always 0: strong is 0.32 at a hit, then fades over 15 to 20 fields; weak is 0.16 at the start, on grass and on kerbs. Weak also comes in single fields all through a race, which are filtered out (`src/app/wheel_shake.h`) | **Done** 2026-12-27; strength not yet judged by hand |
 | **Dirt Devils** | The game's own drive board program, once the engine's checksum for it is changed, and the car's speed for crashes, as jolts (`src/app/wheel_shake.h`) | **Done** 2026-12-27; strength not yet judged by hand |
 | **Sega Rally 2** | The game's own drive board program, once the engine's checksum for it is changed (`tools/wasm2cpp.cpp`), and the car's speed for crashes, as jolts (`src/app/wheel_shake.h`) | **Done** 2026-12-27; strength not yet judged by hand |
+| **Emergency Call Ambulance** | Sudden changes in the byte the game sends its drive board, and the ambulance's speed for crashes (`src/app/wheel_shake.h`) | **Done** 2026-12-27; strength not yet judged by hand |
 | **Rad Mobile, Rad Rally** | Only lamps and coin counters found on the output ports | Make effects from game state |
 | **Turbo OutRun** | `tor_wheel_motor()`: the game's own on/off signal, bit 5 of the output port at 0x20, in the World and Japan versions only. The cockpit versions send nothing and the deluxe one moves the cabinet | **Done** 2026-12-27: levels 1, 2 and 4; strength not yet judged by hand |
 | **RetroArch games** | RetroArch sends rumble to Android, which doesn't reach the motor | Needs a changed core or RetroArch |
