@@ -137,7 +137,7 @@ From each port's source on 2026-12-27. San Francisco Rush and The Rock are wired
 | **Hard Drivin', Race Drivin'** | `hd_board::wheel_motor()`, the raw value | Decode it |
 | **GTI Club, Thrill Drive** | `Board::motor`, written by `handle_motor` | Decode it; the start-up wheel test is skipped, so its use there is no guide |
 | **Power Drift** | The upright's own wheel motor, on or off: port H bit 1, not port D, which tilts the moving cabinet (`pd_wheel_motor()`, `src/core/core.cpp`) | **Done** 2026-12-27, with `setLevel` 2, 3 or 4; strength not yet judged by hand |
-| **Keisho** (Daytona, Sega Rally and others) | Its README says gamepad rumble follows the drive board | Find that value in its Android build |
+| **Keisho** (Daytona, Sega Rally, INDY 500, STCC, Super GT 24h, Over Rev, Virtua Racing, Virtua Formula) | The bytes each game sends its drive board, as jolts; for the two Virtua games, crashes from drops in the car's speed (`src/osd/wheel_shake.cpp`) | **Done** 2026-12-27; strength not yet judged by hand |
 | **Le Mans 24** | Has the same rumble call as Scud Race, but its plan says the drive board program doesn't work | Unknown |
 | **Dirt Devils** | The game's own drive board program, once the engine's checksum for it is changed, and the car's speed for crashes, as jolts (`src/app/wheel_shake.h`) | **Done** 2026-12-27; strength not yet judged by hand |
 | **Sega Rally 2** | The game's own drive board program, once the engine's checksum for it is changed (`tools/wasm2cpp.cpp`), and the car's speed for crashes, as jolts (`src/app/wheel_shake.h`) | **Done** 2026-12-27; strength not yet judged by hand |

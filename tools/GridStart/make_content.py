@@ -115,7 +115,12 @@ def difficulty(values, default="normal"):
 # Its Model 2 games don't (about 30 fps), so they don't offer it. Goes with MODEL1_LAUNCH.
 MODEL1_SCALE = {"id": "scale", "label": "Resolution", "default": "1",
                 "values": [{"label": "1x", "value": "1"}, {"label": "2x", "value": "2"}]}
-MODEL1_LAUNCH = {"extras": {"arguments": "--render-scale ${scale}"}}
+MODEL1_LAUNCH = {"extras": {"arguments": "--render-scale ${scale}", "rumble": "${rumble}"}}
+# The wheel's motor (Keisho's src/osd/wheel_shake.h). Goes with MODEL1_LAUNCH or MODEL2_LAUNCH.
+KEISHO_RUMBLE = {"id": "rumble", "label": "Wheel feedback", "default": "normal",
+                 "values": [{"label": "Off", "value": "off"}, {"label": "Weak", "value": "weak"},
+                            {"label": "Normal", "value": "normal"}, {"label": "Strong", "value": "strong"}]}
+MODEL2_LAUNCH = {"extras": {"rumble": "${rumble}"}}
 
 
 # Every PS1 game uses a neGcon (set by the PCSX-ReARMed remap's device type): twist and
@@ -298,24 +303,24 @@ GAMES = {
     "Ridge Racer": RIDGE_GAMES,
     "Sega Model 1": {
         "vr": {"title": "Virtua Racing", "subtitle": "Sega · 1992", "order": 1,
-               "options": [difficulty(KEISHO_DIFF), MODEL1_SCALE], "launch": MODEL1_LAUNCH},
+               "options": [difficulty(KEISHO_DIFF), MODEL1_SCALE, KEISHO_RUMBLE], "launch": MODEL1_LAUNCH},
         "vf": {"title": "Virtua Formula", "subtitle": "Sega · 1993", "order": 2,
-               "vars": {"set": "vformula"}, "options": [difficulty(KEISHO_DIFF), MODEL1_SCALE],
+               "vars": {"set": "vformula"}, "options": [difficulty(KEISHO_DIFF), MODEL1_SCALE, KEISHO_RUMBLE],
                "launch": MODEL1_LAUNCH},
     },
     "Sega Model 2": {
-        "daytona": {"title": "Daytona USA", "subtitle": "Sega · 1994", "order": 1, "options": [difficulty(KEISHO_DIFF)]},
+        "daytona": {"title": "Daytona USA", "subtitle": "Sega · 1994", "order": 1, "options": [difficulty(KEISHO_DIFF), KEISHO_RUMBLE], "launch": MODEL2_LAUNCH},
         "srally": {"title": "Sega Rally Championship", "subtitle": "Sega · 1995", "order": 2,
-                   "vars": {"set": "srallyc"}, "options": [difficulty(KEISHO_DIFF)]},
+                   "vars": {"set": "srallyc"}, "options": [difficulty(KEISHO_DIFF), KEISHO_RUMBLE], "launch": MODEL2_LAUNCH},
         "indy500": {"title": "INDY 500", "subtitle": "Sega · 1995", "order": 3,
-                    "options": [difficulty(["veryeasy"] + KEISHO_DIFF)]},
+                    "options": [difficulty(["veryeasy"] + KEISHO_DIFF), KEISHO_RUMBLE], "launch": MODEL2_LAUNCH},
         "stcc": {"title": "Sega Touring Car Championship", "subtitle": "Sega · 1996", "order": 4,
-                 "options": [difficulty(KEISHO_DIFF)]},
+                 "options": [difficulty(KEISHO_DIFF), KEISHO_RUMBLE], "launch": MODEL2_LAUNCH},
         "Super GT 24h": {"title": "Super GT 24h", "subtitle": "Jaleco · 1996", "order": 5,
-                         "vars": {"set": "sgt24h"}, "options": [difficulty(KEISHO_DIFF)]},
+                         "vars": {"set": "sgt24h"}, "options": [difficulty(KEISHO_DIFF), KEISHO_RUMBLE], "launch": MODEL2_LAUNCH},
         # Its test menu's top level is VERY HARD, not HARDEST.
         "overrev": {"title": "Over Rev", "subtitle": "Jaleco · 1997", "order": 6,
-                    "options": [difficulty(["easy", "normal", "hard", "veryhard"])]},
+                    "options": [difficulty(["easy", "normal", "hard", "veryhard"]), KEISHO_RUMBLE], "launch": MODEL2_LAUNCH},
     },
     "Sega Model 3": {
         # Daytona USA 2 as native recompiled ports (an app each), launched directly.
