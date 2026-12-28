@@ -12,10 +12,18 @@ index f0174ba..d67c840 100644
  	$(CORE_DIR)/mame-memory.c \
  	$(CORE_DIR)/mame.c \
 diff --git a/src/drivers/namcos2.c b/src/drivers/namcos2.c
-index dafcf9e..fd1208f 100644
+index dafcf9e..55227bb 100644
 --- a/src/drivers/namcos2.c
 +++ b/src/drivers/namcos2.c
-@@ -1063,11 +1063,11 @@ INPUT_PORTS_START( finallap )
+@@ -442,6 +442,7 @@ $a00000 checks have been seen on the Final Lap boards.
+ ***************************************************************************/
+ 
+ #include "driver.h"
++#include "wheel_motor.h"
+ #include "vidhrdw/generic.h"
+ #include "namcos2.h"
+ #include "cpu/m6809/m6809.h"
+@@ -1063,11 +1064,11 @@ INPUT_PORTS_START( finallap )
  	PORT_START		/* 63B05Z0 - 8 CHANNEL ANALOG - CHANNEL 4 */
  	PORT_BIT( 0xff, IP_ACTIVE_LOW, IPT_UNUSED )
  	PORT_START		/* Steering Wheel */		/* sensitivity, delta, min, max */
@@ -30,7 +38,7 @@ index dafcf9e..fd1208f 100644
  
  	PORT_START		/* 63B05Z0 - PORT H */
  	PORT_DIPNAME( 0x01, 0x01, "PortH 0x01")
-@@ -1126,12 +1126,12 @@ INPUT_PORTS_START( finalap3 )
+@@ -1126,12 +1127,12 @@ INPUT_PORTS_START( finalap3 )
  	PORT_START		/* 63B05Z0 - 8 CHANNEL ANALOG - CHANNEL 4 */
  	PORT_BIT( 0xff, IP_ACTIVE_LOW, IPT_UNUSED )
  	PORT_START		/* Steering Wheel */		/* sensitivity, delta, min, max */
@@ -46,7 +54,34 @@ index dafcf9e..fd1208f 100644
  
  	PORT_START		/* 63B05Z0 - PORT H */
  	PORT_DIPNAME( 0x01, 0x01, "PortH 0x01")
-@@ -4373,8 +4373,8 @@ GAME( 1990, kyukaidk, 0,        default,  default,  kyukaidk, ROT0,   "Namco", "
+@@ -1755,10 +1756,25 @@ static MACHINE_DRIVER_START( gollygho )
+ 	MDRV_SOUND_ADD(YM2151, ym2151_interface)
+ MACHINE_DRIVER_END
+ 
++/* Wheel feedback for the Final Laps: the game's own signal and nothing else. Every frame they give the I/O chip
++   a byte for the deluxe machine's moving seat ("MOTION" in the test menu), which it passes on over its serial
++   line. Bit 6 is set while the car spins or has a wheel off the road; the other bits tilt the seat. */
++static void finallap_wheel_motor(void)
++{
++	wheel_motor_force((namcos2_dpram[0x34] & 0x40) ? 140 : 0);
++}
++
++static INTERRUPT_GEN( finallap_wheel_interrupt )
++{
++	if (namcos2_gametype == NAMCOS2_FINAL_LAP || namcos2_gametype == NAMCOS2_FINAL_LAP_2 || namcos2_gametype == NAMCOS2_FINAL_LAP_3)
++		finallap_wheel_motor();							/* Four Trax uses this machine too */
++	namcos2_68k_master_vblank();
++}
++
+ static MACHINE_DRIVER_START( finallap )
+ 	MDRV_CPU_ADD(M68000, 12288000)
+ 	MDRV_CPU_PROGRAM_MAP(map_master_finallap, 0)
+-	MDRV_CPU_VBLANK_INT(namcos2_68k_master_vblank,1)
++	MDRV_CPU_VBLANK_INT(finallap_wheel_interrupt,1)
+ 
+ 	MDRV_CPU_ADD(M68000, 12288000)
+ 	MDRV_CPU_PROGRAM_MAP(map_slave_finallap, 0)
+@@ -4373,8 +4389,8 @@ GAME( 1990, kyukaidk, 0,        default,  default,  kyukaidk, ROT0,   "Namco", "
  GAME( 1990, kyukaido, kyukaidk, default,  default,  kyukaidk, ROT0,   "Namco", "Kyuukai Douchuuki (Japan old version)" )
  GAMEX(1990, dsaber,   0,        default,  default,  dsaber,   ROT90,  "Namco", "Dragon Saber", GAME_IMPERFECT_GRAPHICS )
  GAMEX(1990, dsaberj,  dsaber,   default,  default,  dsaberj,  ROT90,  "Namco", "Dragon Saber (Japan)", GAME_IMPERFECT_GRAPHICS )

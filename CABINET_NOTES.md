@@ -759,6 +759,11 @@ All four run on `mame2003_plus_wheel`, started from Grid Start: the first two in
   - The game drives a steering wheel motor of its own through `$140003` (first I/O chip, port B), which FBNeo ignores. In a race it sends, in turns, `$40`-`$7f` (how stiff the wheel is) and `$80`-`$bf`: bits 4-5 are the wheel's weight in a bend, and the low four what shakes it. 1-4 a wheel on the kerb or grass, 5 and 6 a wall, 7 a gear change or rough ground, 8 and 9 another car, `$a` a spin or crash. The demo sends none of either.
   - On the cabinet, with injected input: jolts at level 2 to 3 on Normal, 3 to 4 on Strong, 1 to 2 on Weak, nothing on Off; the motor went off when the game was closed. 63.6 fps in the qualifying lap and in the demo's race, the emulation thread at 83% of a core. On the Mac, races with other cars gave every kind, and 5.5 minutes of the demo gave none. Not yet judged by hand.
   - Backup of the entry, options and save: `cabinet-before-2026-12-28` in the core's folder.
+- **Final Lap 1, 2, 3 and R wheel feedback (2026-12-28):** same route and settings, on the cores they already had (`mame2003_plus_wheel` and `fbneo_namcofl`). It is the games' own signal and nothing else.
+  - Every frame they give their I/O chip a byte for the deluxe machine's moving seat (MOTION in the test menus of 1, 2 and 3), which the chip sends out on its serial line: shared RAM byte `$34` (`$460068` to the 68000) in 1, 2 and 3, and `$7000` (`$3028b000` to the i960) in Final Lap R. Bit 6 is set while the car spins or has a wheel off the road; bits 0-5 tilt the seat with the car's acceleration; bit 7 is on in a race. That bit 6 shakes the seat is read from what sets it: the seat's own board isn't dumped.
+  - So the wheel has one steady strength, on or off. Bumping a car without spinning gives nothing, and the bit stays on when the car has stopped off the road.
+  - On the cabinet, with injected input, in all four: level 2 on Normal, 3 on Strong, 1 on Weak, nothing on Off, off when the game was closed, 63.6 fps. On the Mac, 5.5 minutes of each demo gave none. Not yet judged by hand.
+  - Backup of the cores, entries and saves: `before-final-lap` in `cabinet-backup-2026-12-28`, in the MAME core's folder.
 
 ## 18. A background for each game in Grid Start (2026-12-25)
 

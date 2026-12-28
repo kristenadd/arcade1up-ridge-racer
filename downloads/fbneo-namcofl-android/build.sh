@@ -1,6 +1,7 @@
 #!/bin/bash
 # Build the fbneo_namcofl core for the cabinet (Android, armeabi-v7a): FBNeo with only the
 # Namco System FL board in it, which stock FBNeo doesn't have, for Final Lap R.
+# The game's own seat motion signal goes to the Wheel Bridge (0.5) as wheel feedback.
 # Sets: finalapr, finalapr1, finalaprj, finalaprj1, each with namcoc75.zip beside it.
 # Usage: build.sh [empty work directory]
 set -euo pipefail

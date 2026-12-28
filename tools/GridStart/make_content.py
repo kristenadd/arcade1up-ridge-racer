@@ -80,7 +80,7 @@ POLEPOS_CONTROLS = {"name": "Pole Position", "wheel_scale": 0.5, "wheel_curve": 
 # The Final Laps, on the modified MAME 2003-Plus core (downloads/mame2003-plus-android): the wheel steers by
 # position and both pedals are analog, on the right stick. The gear is one low/high toggle, on B.
 FINALLAP_CONTROLS = {"name": "Final Lap", "gas": [], "brake": [], "shift_up": ["B"], "shift_down": ["B"],
-                     "view": ["B"], "wheel_dpad": False, "pedal_stick": True}
+                     "view": ["B"], "wheel_dpad": False, "pedal_stick": True, "rumble": "${rumble}"}
 # Final Lap R is on its own FBNeo build (downloads/fbneo-namcofl-android), where the gear is on R.
 FINALLAPR_CONTROLS = {**FINALLAP_CONTROLS, "name": "Final Lap R", "shift_up": ["R"], "shift_down": ["R"], "view": ["R"]}
 
@@ -804,15 +804,16 @@ GAMES = {
     # In order of release: "order" is the year, and games of the same year go by title.
     "Namco": {
         "Final Lap": {"title": "Final Lap", "subtitle": "Namco · 1987", "order": 1987, "vars": {"set": "finallap"},
-                      "launch": {"controls": FINALLAP_CONTROLS}},
+                      "launch": {"controls": FINALLAP_CONTROLS}, "options": [BRIDGE_RUMBLE]},
         "Final Lap 2": {"title": "Final Lap 2", "subtitle": "Namco · 1990", "order": 1990, "vars": {"set": "finalap2"},
-                        "launch": {"controls": FINALLAP_CONTROLS}},
+                        "launch": {"controls": FINALLAP_CONTROLS}, "options": [BRIDGE_RUMBLE]},
         # The World Rev C set, renamed to what MAME 2003-Plus calls it (CABINET_NOTES.md section 17).
         "Final Lap 3": {"title": "Final Lap 3", "subtitle": "Namco · 1992", "order": 1992, "vars": {"set": "finalp3a"},
-                        "launch": {"controls": FINALLAP_CONTROLS}},
+                        "launch": {"controls": FINALLAP_CONTROLS}, "options": [BRIDGE_RUMBLE]},
         # Stock FBNeo and MAME 2003-Plus don't have its board (Namco System FL); needs namcoc75.zip beside it.
         "Final Lap R": {"title": "Final Lap R", "subtitle": "Namco · 1993", "order": 1993,
-                        "vars": {"set": "finalapr", "core": "fbneo_namcofl"}, "launch": {"controls": FINALLAPR_CONTROLS}},
+                        "vars": {"set": "finalapr", "core": "fbneo_namcofl"}, "launch": {"controls": FINALLAPR_CONTROLS},
+                        "options": [BRIDGE_RUMBLE]},
         # Dirt Dash runs as a native port (its own app, namco22-decompile's docs/ANDROID.md), at the panel's rate.
         "Dirt Dash": {"title": "Dirt Dash", "subtitle": "Namco · 1995 · native port", "order": 1995,
                       "launcher": "app", "vars": {"package": "com.kaddington.dirtdash"},

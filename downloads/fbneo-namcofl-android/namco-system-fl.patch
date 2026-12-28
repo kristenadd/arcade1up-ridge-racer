@@ -1,9 +1,9 @@
 diff --git a/src/burn/drv/pst90s/d_namcofl.cpp b/src/burn/drv/pst90s/d_namcofl.cpp
 new file mode 100644
-index 0000000..938db94
+index 0000000..71387aa
 --- /dev/null
 +++ b/src/burn/drv/pst90s/d_namcofl.cpp
-@@ -0,0 +1,1215 @@
+@@ -0,0 +1,1222 @@
 +// FinalBurn Neo Namco System FL driver module
 +// Based on MAME driver by R. Belmont and ElSemi, and on the NB-1 driver here
 +//
@@ -16,6 +16,7 @@ index 0000000..938db94
 +#include "c352.h"
 +#include "burn_pal.h"
 +#include "joyprocess.h"
++#include "wheel_motor.h"
 +
 +static UINT8 *AllMem;
 +static UINT8 *RamEnd;
@@ -529,6 +530,7 @@ index 0000000..938db94
 +{
 +	GenericTilesExit();
 +
++	wheel_motor_force(0);
 +	i960SetIdleLoop(0, NULL);
 +	i960Exit();
 +	M377Exit();
@@ -1048,6 +1050,11 @@ index 0000000..938db94
 +		}
 +	}
 +
++	// Wheel feedback: the game's own signal and nothing else. In a race it gives the C75 a byte for a moving
++	// seat, which goes out on its serial line. Bit 6 is set while the car spins or has a wheel off the road;
++	// the others tilt the seat
++	wheel_motor_force((DrvShareRAM[0x7000] & 0x40) ? 140 : 0);
++
 +	nExtraCycles[0] = nCyclesDone[0] - nCyclesTotal[0];
 +	nExtraCycles[1] = M377TotalCycles() - nCyclesTotal[1];
 +
@@ -1219,15 +1226,74 @@ index 0000000..938db94
 +	DrvInit, DrvExit, DrvFrame, DrvDraw, DrvScan, &DrvRecalc, 0x2000,
 +	288, 224, 4, 3
 +};
+diff --git a/src/burn/drv/pst90s/wheel_motor.c b/src/burn/drv/pst90s/wheel_motor.c
+new file mode 100644
+index 0000000..9d0e7d7
+--- /dev/null
++++ b/src/burn/drv/pst90s/wheel_motor.c
+@@ -0,0 +1,36 @@
++/* Sends the wheel's shaking to the cabinet's Wheel Bridge app (RidgeRacer/tools/WheelBridge,
++   MotorLink.java) as 4 bytes over UDP on this machine: 'W', 'M', 1 (the version), force.
++   An emulator core can't ask for the motor itself: that takes a bound Android service. */
++#include <sys/types.h>
++#include <sys/socket.h>
++#include <netinet/in.h>
++#include <arpa/inet.h>
++#include <fcntl.h>
++#include <string.h>
++#include "wheel_motor.h"
++
++#define WHEEL_MOTOR_PORT 55410
++
++void wheel_motor_force(int force)
++{
++	static int sock = -1, failed, last;
++	struct sockaddr_in to;
++	unsigned char msg[4];
++
++	if (failed || (force == 0 && last == 0)) return;	/* nothing to say */
++	if (sock < 0)
++	{
++		sock = socket(AF_INET, SOCK_DGRAM, 0);
++		if (sock < 0) { failed = 1; return; }
++		fcntl(sock, F_SETFL, O_NONBLOCK);
++		fcntl(sock, F_SETFD, FD_CLOEXEC);
++	}
++	last = force;
++	msg[0] = 'W'; msg[1] = 'M'; msg[2] = 1;
++	msg[3] = force < 0 ? 0 : force > 255 ? 255 : force;
++	memset(&to, 0, sizeof(to));
++	to.sin_family = AF_INET;
++	to.sin_port = htons(WHEEL_MOTOR_PORT);
++	to.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
++	sendto(sock, msg, sizeof(msg), 0, (struct sockaddr *)&to, sizeof(to));	/* off the cabinet nobody listens */
++}
+diff --git a/src/burn/drv/pst90s/wheel_motor.h b/src/burn/drv/pst90s/wheel_motor.h
+new file mode 100644
+index 0000000..08a5111
+--- /dev/null
++++ b/src/burn/drv/pst90s/wheel_motor.h
+@@ -0,0 +1,10 @@
++#ifndef WHEEL_MOTOR_H
++#define WHEEL_MOTOR_H
++/* Arcade1Up Ridge Racer cabinet: how hard the wheel should shake now, 0 (not at all) to 255.
++   Call it once a frame while a race is on. The Wheel Bridge app drives the motor; it sets the
++   strength the player chose, lets a jolt fade, and stops by itself when no more calls come. */
++#ifdef __cplusplus
++extern "C"
++#endif
++void wheel_motor_force(int force);
++#endif
 diff --git a/src/burner/libretro/Makefile.namcofl b/src/burner/libretro/Makefile.namcofl
 new file mode 100644
-index 0000000..6047e08
+index 0000000..8ef3b05
 --- /dev/null
 +++ b/src/burner/libretro/Makefile.namcofl
-@@ -0,0 +1,20 @@
+@@ -0,0 +1,21 @@
 +# Drivers, cpus and devices for Namco System FL (and NB-1 / NB-2, which has the C75 bios)
 +SOURCES_C += $(M68K_CPU_DIR)/m68kcpu.c \
-+	$(M68K_CPU_DIR)/m68kops.c
++	$(M68K_CPU_DIR)/m68kops.c \
++	$(FBNEO_BURN_DRIVERS_DIR)/pst90s/wheel_motor.c
 +
 +SOURCES_CXX += $(FBNEO_BURN_DIR)/tiles_generic.cpp \
 +	$(FBNEO_BURN_DIR)/burn_bitmap.cpp \
