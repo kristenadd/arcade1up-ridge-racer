@@ -409,7 +409,8 @@ GAMES = {
                    "vars": {"package": "io.github.powerdrift"},
                    "launch": {"activity": ".PowerDriftActivity",
                               "extras": {"set": "${version}", "free_play": "${free_play}",
-                                         "difficulty": "${difficulty}", "resolution": "${resolution}"},
+                                         "difficulty": "${difficulty}", "resolution": "${resolution}",
+                                         "rumble": "${rumble}"},
                               "flags": ["clear_task"]},
                    "options": [
                        {"id": "version", "label": "Version", "default": "pdrift",
@@ -423,6 +424,9 @@ GAMES = {
                        # 3x misses 60 fps on the cabinet (55-59), so it isn't offered
                        {"id": "resolution", "label": "Resolution", "default": "2",
                         "values": [{"label": "2x (sharper)", "value": "2"}, {"label": "1x (original)", "value": "1"}]},
+                       {"id": "rumble", "label": "Wheel feedback", "default": "normal",
+                        "values": [{"label": "Off", "value": "off"}, {"label": "Weak", "value": "weak"},
+                                   {"label": "Normal", "value": "normal"}, {"label": "Strong", "value": "strong"}]},
                    ]},
         # Rad Mobile runs as a native port (its own app).
         "radm": {"title": "Rad Mobile", "subtitle": "Sega · 1990 · native port", "order": 5,
