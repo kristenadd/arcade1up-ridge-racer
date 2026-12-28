@@ -142,7 +142,7 @@ From each port's source on 2026-12-27. San Francisco Rush and The Rock are wired
 | **Dirt Devils** | The game's own drive board program, once the engine's checksum for it is changed, and the car's speed for crashes, as jolts (`src/app/wheel_shake.h`) | **Done** 2026-12-27; strength not yet judged by hand |
 | **Sega Rally 2** | The game's own drive board program, once the engine's checksum for it is changed (`tools/wasm2cpp.cpp`), and the car's speed for crashes, as jolts (`src/app/wheel_shake.h`) | **Done** 2026-12-27; strength not yet judged by hand |
 | **Rad Mobile, Rad Rally** | Only lamps and coin counters found on the output ports | Make effects from game state |
-| **Turbo OutRun** | Its motor moves the deluxe cabinet, not the wheel | Make effects from game state |
+| **Turbo OutRun** | `tor_wheel_motor()`: the game's own on/off signal, bit 5 of the output port at 0x20, in the World and Japan versions only. The cockpit versions send nothing and the deluxe one moves the cabinet | **Done** 2026-12-27: levels 1, 2 and 4; strength not yet judged by hand |
 | **RetroArch games** | RetroArch sends rumble to Android, which doesn't reach the motor | Needs a changed core or RetroArch |
 
 **Next: California Speed**, which has the same kind of signed force as Rush, or **OutRunners**, the simplest on/off case.
