@@ -326,7 +326,8 @@ GAMES = {
             "title": "Sega Rally 2", "subtitle": "Sega · 1998 · native port", "order": 4,
             "launcher": "app", "vars": {"package": "local.srally2.recomp"},
             "launch": {"activity": ".RallyActivity",
-                       "extras": {"difficulty": "${difficulty}", "free_play": "${free_play}"},
+                       "extras": {"difficulty": "${difficulty}", "free_play": "${free_play}",
+                                  "rumble": "${rumble}"},
                        "flags": ["clear_task"]},
             "options": [
                 {"id": "difficulty", "label": "Difficulty", "default": "2",
@@ -335,6 +336,9 @@ GAMES = {
                             {"label": "Very hard", "value": "4"}]},
                 {"id": "free_play", "label": "Free play", "default": "1",
                  "values": [{"label": "On", "value": "1"}, {"label": "Off", "value": "0"}]},
+                {"id": "rumble", "label": "Wheel feedback", "default": "normal",
+                 "values": [{"label": "Off", "value": "off"}, {"label": "Weak", "value": "weak"},
+                            {"label": "Normal", "value": "normal"}, {"label": "Strong", "value": "strong"}]},
             ]},
         # Dirt Devils as a native recompiled port (dirtdevils-decomp). Its test menu has difficulties 0 to 15.
         "Dirt Devils": {
