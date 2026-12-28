@@ -300,7 +300,7 @@ def daytona2(edition, order, package):
     return {"title": "Daytona USA 2 " + edition, "subtitle": "Sega · 1998 · native port", "order": order,
             "launcher": "app", "vars": {"package": package},
             "launch": {"activity": "local.daytona2.recomp.DaytonaActivity",
-                       "extras": {"difficulty": "${difficulty}", "free_play": "${free_play}"},
+                       "extras": {"difficulty": "${difficulty}", "free_play": "${free_play}", "rumble": "${rumble}"},
                        "flags": ["clear_task"]},
             "options": [
                 {"id": "difficulty", "label": "Difficulty", "default": "1",
@@ -308,6 +308,9 @@ def daytona2(edition, order, package):
                             {"label": "Hard", "value": "2"}, {"label": "Hardest", "value": "3"}]},
                 {"id": "free_play", "label": "Free play", "default": "1",
                  "values": [{"label": "On", "value": "1"}, {"label": "Off", "value": "0"}]},
+                {"id": "rumble", "label": "Wheel feedback", "default": "normal",
+                 "values": [{"label": "Off", "value": "off"}, {"label": "Weak", "value": "weak"},
+                            {"label": "Normal", "value": "normal"}, {"label": "Strong", "value": "strong"}]},
             ]}
 
 
