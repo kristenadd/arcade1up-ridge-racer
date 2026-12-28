@@ -132,7 +132,7 @@ From each port's source on 2026-12-27. San Francisco Rush and The Rock are wired
 | **OutRunners** | Port D bit 4 of the first I/O chip, on off the road and in crashes; the car's state tells the two apart (`ports/android/wheel.c`) | **Done** 2026-12-27; Weak 1 and 2, Normal 2 and 3, Strong 3 and 4 (off the road, crash); tested from the log, strength not yet judged by hand |
 | **Out Run** (Cannonball) | `OOutputs::D_MOTOR`, already sent to `input.set_rumble` (`src/main/main.cpp`) | **Ready**: on or off |
 | **OutRun 2006** | The C2C Xbox vibration, `w.vibration.left` / `.right`, 0 to 0.75 (`race_player_car.cpp`), as jolts (`android/source/wheel_shake.hpp`) | **Done** 2026-12-27; strength not yet judged by hand |
-| **Scud Race** | `controls.rumble(strong, weak)` every frame, 0 to 1, but it returns early with no SDL gamepad | Small: call the motor before that return, then check the values aren't always 0 |
+| **Scud Race** | The drive board's own rumble, strong for a hit and weak for rough driving, 0 when cruising, so no filter is needed (`ScudActivity.java`, `shake`) | **Done** 2026-12-27; strength not yet judged by hand |
 | **Cruis'n USA, World, Exotica, Off Road Challenge** | `wheel_motor`, the raw byte the game writes (`machine/midvunit.h`, `midzeus2.h`) | Decode the byte; the PC build's force feedback code is the guide |
 | **Hard Drivin', Race Drivin'** | `hd_board::wheel_motor()`, the raw value | Decode it |
 | **GTI Club, Thrill Drive** | `Board::motor`, written by `handle_motor` | Decode it; the start-up wheel test is skipped, so its use there is no guide |

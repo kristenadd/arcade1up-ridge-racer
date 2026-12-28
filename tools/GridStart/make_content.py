@@ -364,10 +364,23 @@ GAMES = {
                  "values": [{"label": "Off", "value": "off"}, {"label": "Weak", "value": "weak"},
                             {"label": "Normal", "value": "normal"}, {"label": "Strong", "value": "strong"}]},
             ]},
-        # A placeholder: the native port (scudrace-recomp) isn't on the cabinet yet. Until it's
-        # installed, choosing this only says so; after that, it starts the app.
-        "Scud Race": {"title": "Scud Race", "subtitle": "Sega · 1996 · coming soon", "order": 3,
-                      "launcher": "app", "vars": {"package": "local.scudrace.recomp"}},
+        # Scud Race Plus as a native recompiled port (scudrace-recomp).
+        "Scud Race": {
+            "title": "Scud Race Plus", "subtitle": "Sega · 1997 · native port", "order": 3,
+            "launcher": "app", "vars": {"package": "local.scudrace.recomp"},
+            "launch": {"activity": ".ScudActivity",
+                       "extras": {"difficulty": "${difficulty}", "free_play": "${free_play}", "rumble": "${rumble}"},
+                       "flags": ["clear_task"]},
+            "options": [
+                {"id": "difficulty", "label": "Difficulty", "default": "1",
+                 "values": [{"label": "Easy", "value": "0"}, {"label": "Normal", "value": "1"},
+                            {"label": "Hard", "value": "2"}, {"label": "Hardest", "value": "3"}]},
+                {"id": "free_play", "label": "Free play", "default": "1",
+                 "values": [{"label": "On", "value": "1"}, {"label": "Off", "value": "0"}]},
+                {"id": "rumble", "label": "Wheel feedback", "default": "normal",
+                 "values": [{"label": "Off", "value": "off"}, {"label": "Weak", "value": "weak"},
+                            {"label": "Normal", "value": "normal"}, {"label": "Strong", "value": "strong"}]},
+            ]},
     },
     "OutRun2006 Coast 2 Coast": {
         # No art of its own: it shows the system's logo.
