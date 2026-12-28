@@ -834,7 +834,8 @@ GAMES = {
         "WEC Le Mans 24": {"title": "WEC Le Mans 24", "subtitle": "Konami · 1986", "order": 1986, "vars": {"set": "wecleman"},
                            # The core sends the shaking to the Wheel Bridge (0.5), which drives the motor.
                            "launch": {"controls": {"rumble": "${rumble}"}}, "options": [BRIDGE_RUMBLE]},
-        "Hot Chase": {"title": "Hot Chase", "subtitle": "Konami · 1988", "order": 1988, "vars": {"set": "hotchase"}},
+        "Hot Chase": {"title": "Hot Chase", "subtitle": "Konami · 1988", "order": 1988, "vars": {"set": "hotchase"},
+                      "launch": {"controls": {"rumble": "${rumble}"}}, "options": [BRIDGE_RUMBLE]},
         # GTI Club as a native port (gticlub-decomp). LIVE is the handbrake as well as the coin.
         "GTI Club": {
             "title": "GTI Club", "subtitle": "Konami · 1996 · native port", "order": 1996,

@@ -377,7 +377,7 @@ index bafa93b..6d620e2 100644
  
  
 diff --git a/src/drivers/wecleman.c b/src/drivers/wecleman.c
-index b3f785d..bdb0d5c 100644
+index b3f785d..5b39c74 100644
 --- a/src/drivers/wecleman.c
 +++ b/src/drivers/wecleman.c
 @@ -274,6 +274,7 @@ TODO:
@@ -482,7 +482,53 @@ index b3f785d..bdb0d5c 100644
  INPUT_PORTS_END
  
  
-@@ -1197,8 +1214,8 @@ MACHINE_DRIVER_END
+@@ -1155,12 +1172,44 @@ static INTERRUPT_GEN( hotchase_sound_timer )
+ 	cpunum_set_input_line( 2, M6809_FIRQ_LINE, PULSE_LINE );
+ }
+ 
++/* Once a frame. The game shakes the wheel and seat (bit 0-1 of $140031, 14020) while it crashes
++   and while a side of the car is off the road, but only with DSW 2-5 on, which also makes it send
++   extra commands (5128). So that stays off, and this reads what the game itself goes by. */
++static INTERRUPT_GEN( hotchase_interrupt )
++{
++	static int crash, still, position;
++	int now, force = 0;
++
++	irq4_line_hold();
++
++	if (program_read_word_16be(0x120000) != 5)	/* not a player's race */
++		crash = still = 0;
++	else
++	{
++		now = program_read_word_16be(0x61070);	/* along the road; the game moves the car every 3rd frame or so */
++		if (now != position) still = 0; else if (still < 100) still++;
++		position = now;
++
++		if (program_read_word_16be(0x61078) >> 8 == 4)
++		{
++			if (crash < 160) crash++;
++			force = crash <= 8 ? 255 : 180 - 180 * crash / 160;	/* the blow, then less and less */
++		}
++		else
++		{
++			crash = 0;
++			if ((program_read_word_16be(0x6107e) & 3) && still < 10) force = 140;	/* not while it's put back on the road */
++		}
++	}
++	wheel_motor_force(force);
++}
++
+ static MACHINE_DRIVER_START( hotchase )
+ 
+ 	/* basic machine hardware */
+ 	MDRV_CPU_ADD(M68000, 10000000)	/* 10 MHz - PCB is drawn in one set's readme */
+ 	MDRV_CPU_PROGRAM_MAP(hotchase_map, 0)
+-	MDRV_CPU_VBLANK_INT(irq4_line_hold,1)
++	MDRV_CPU_VBLANK_INT(hotchase_interrupt,1)
+ 
+ 	MDRV_CPU_ADD(M68000, 10000000)	/* 10 MHz - PCB is drawn in one set's readme */
+ 	MDRV_CPU_PROGRAM_MAP(hotchase_sub_map, 0)
+@@ -1197,8 +1246,8 @@ MACHINE_DRIVER_END
  ROM_START( wecleman )
  
  	ROM_REGION( 0x40000, REGION_CPU1, 0 )	/* Main CPU Code */
