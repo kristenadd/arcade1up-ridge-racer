@@ -128,12 +128,12 @@ From each port's source on 2026-12-27. San Francisco Rush and The Rock are wired
 |---|---|---|
 | **San Francisco Rush, The Rock** | `k_last_swforce`, -127 to 127, and the game's collision events (`src/wheel_shake.h`) | **Done** 2026-12-27; strength set by hand on the wheel |
 | **Dirt Dash** | The surface kick and the jumps of the sideways pull, two of the terms the game adds up into its steering force (`dd_shake` in `dirtdash/src/dd_game.c`) | **Done** 2026-12-27; tested from the log, strength not yet judged by hand |
-| **California Speed** | `outputs.wheel_force`, signed byte (`machine/seattle.cpp`) | **Ready**: a steering force, so start from `wheel_shake.h`, divided by 128 |
+| **California Speed** | The game's own force, -127 to 127, and the jolts it gives the wheel (native port, midv-recomp `pc/calspeed`; `pc/src/input/wheel_shake.h`) | **Done** 2026-12-27; strength not yet judged by hand |
 | **OutRunners** | Port D bit 4 of the first I/O chip, on off the road and in crashes; the car's state tells the two apart (`ports/android/wheel.c`) | **Done** 2026-12-27; Weak 1 and 2, Normal 2 and 3, Strong 3 and 4 (off the road, crash); tested from the log, strength not yet judged by hand |
 | **Out Run** (Cannonball) | `OOutputs::D_MOTOR`, already sent to `input.set_rumble` (`src/main/main.cpp`) | **Ready**: on or off |
 | **OutRun 2006** | The C2C Xbox vibration, `w.vibration.left` / `.right`, 0 to 0.75 (`race_player_car.cpp`), as jolts (`android/source/wheel_shake.hpp`) | **Done** 2026-12-27; strength not yet judged by hand |
 | **Scud Race** | The drive board's own rumble, strong for a hit and weak for rough driving, 0 when cruising, so no filter is needed (`ScudActivity.java`, `shake`) | **Done** 2026-12-27; strength not yet judged by hand |
-| **Cruis'n USA, World, Exotica, Off Road Challenge** | `wheel_motor`, the raw byte the game writes (`machine/midvunit.h`, `midzeus2.h`) | Decode the byte; the PC build's force feedback code is the guide |
+| **Cruis'n USA, World, Exotica, Off Road Challenge** | `wheel_motor`, a signed byte, and the hits, landings and ground read from the game's memory (midv-recomp, `pc/src/input/wheel_shake.h`) | **Done** 2026-12-27; strength not yet judged by hand |
 | **Hard Drivin', Race Drivin'** | Rough ground and crashes from the game's sound commands, knocks from the road's own force before the game adds its spring and friction (`src/port/wheel_shake.h`) | **Done** 2026-12-27; tested from the log, strength not yet judged by hand |
 | **GTI Club, Thrill Drive** | `Board::motor`, written by `handle_motor` | Decode it; the start-up wheel test is skipped, so its use there is no guide |
 | **Power Drift** | The upright's own wheel motor, on or off: port H bit 1, not port D, which tilts the moving cabinet (`pd_wheel_motor()`, `src/core/core.cpp`) | **Done** 2026-12-27, with `setLevel` 2, 3 or 4; strength not yet judged by hand |
@@ -144,8 +144,6 @@ From each port's source on 2026-12-27. San Francisco Rush and The Rock are wired
 | **Rad Mobile, Rad Rally** | Only lamps and coin counters found on the output ports | Make effects from game state |
 | **Turbo OutRun** | `tor_wheel_motor()`: the game's own on/off signal, bit 5 of the output port at 0x20, in the World and Japan versions only. The cockpit versions send nothing and the deluxe one moves the cabinet | **Done** 2026-12-27: levels 1, 2 and 4; strength not yet judged by hand |
 | **RetroArch games** | RetroArch sends rumble to Android, which doesn't reach the motor | Needs a changed core or RetroArch |
-
-**Next: California Speed**, which has the same kind of signed force as Rush, or **OutRunners**, the simplest on/off case.
 
 For effects made from game state, three go a long way: a short knock at 3 or 4 for a collision, 1 or 2 while off the road or on a kerb, and 1 while skidding.
 

@@ -209,7 +209,8 @@ SYSTEMS_REST = {
     "Cruisin' USA": {"order": 5, "name": "Cruis'n", "subtitle": "Midway V-Unit", "launcher": "app",
                      "launch": {"activity": "com.kaddington.midvrecomp.MidvActivity",
                                 "extras": {"free_play": "${free_play}", "difficulty": "${difficulty}",
-                                           "attract_sound": "1", "volume": "${volume}"}}},
+                                           "attract_sound": "1", "volume": "${volume}",
+                                           "rumble": "${rumble}"}}},
     "Atari": {"order": 6, "subtitle": "FBNeo / MAME 2003-Plus", "launcher": "retroarch", "cabinet": "",
               "vars": {"romdir": "${ra_roms}/arcade", "core": "fbneo"}},
     # Listed after Atari: the same order, then by name.
@@ -270,6 +271,12 @@ OWN_ART = [("Settings", os.path.join(TOOLS, "NegconTest", "negcon test.png")),
 CUTOUT = {("Settings", "logo"): ([(0.5, 0.5)], 95),
           ("Settings", "wheel test"): ([(0.5, 0.2), (0.27, 0.68), (0.73, 0.68)], 0)}
 
+# The wheel's motor, in the Cruis'n system's games (midv-recomp, pc/src/input/wheel_shake.h).
+CRUISN_RUMBLE = {"id": "rumble", "label": "Wheel feedback", "default": "normal",
+                 "values": [{"label": "Off", "value": "off"}, {"label": "Weak", "value": "weak"},
+                            {"label": "Normal", "value": "normal"}, {"label": "Strong", "value": "strong"}]}
+
+
 # The V-Unit games' operator settings: difficulty as in their service menus (0-9, Off Road Challenge
 # 0-10), each with its own factory value; the game's own volume in percent of its scale.
 def vunit_options(normal, top=9):
@@ -279,7 +286,8 @@ def vunit_options(normal, top=9):
             {"id": "difficulty", "label": "Difficulty", "default": str(normal),
              "values": [{"label": names.get(n, str(n)), "value": str(n)} for n in range(top + 1)]},
             {"id": "volume", "label": "Volume", "default": "90",
-             "values": [{"label": f"{v}%", "value": str(v)} for v in range(100, 30, -10)]}]
+             "values": [{"label": f"{v}%", "value": str(v)} for v in range(100, 30, -10)]},
+            CRUISN_RUMBLE]
 
 
 # Both Daytona USA 2 apps share their activity class and options.
@@ -609,6 +617,7 @@ GAMES = {
                 {"id": "resolution", "label": "Resolution", "default": "native",
                  "values": [{"label": "1x (arcade)", "value": "1"}, {"label": "2x", "value": "2"},
                             {"label": "Native", "value": "native"}]},
+                CRUISN_RUMBLE,
             ]},
     },
     "Atari": {
