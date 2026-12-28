@@ -16,10 +16,11 @@ rm -rf "$OUT"; mkdir -p "$OUT/classes" "$OUT/dex"
 "$JAVA_HOME/bin/javac" --release 8 -nowarn -classpath "$PLATFORM" -d "$OUT/classes" \
     $(find src -name '*.java') 2>&1 | grep -v 'warning: \[options\]' || true
 
-# Check the steering responses
+# Check the steering responses and the wheel feedback
 mkdir -p "$OUT/test"
 "$JAVA_HOME/bin/javac" --release 8 -nowarn -Xlint:-options -classpath "$OUT/classes" -d "$OUT/test" test/*.java
 "$JAVA_HOME/bin/java" -cp "$OUT/classes:$OUT/test" com.kaddington.wheelbridge.WheelModeTest
+"$JAVA_HOME/bin/java" -cp "$OUT/classes:$OUT/test" com.kaddington.wheelbridge.WheelShakeTest
 
 # 3. Dex
 "$BT/d8" --release --min-api 21 --lib "$PLATFORM" --output "$OUT/dex" $(find "$OUT/classes" -name '*.class')

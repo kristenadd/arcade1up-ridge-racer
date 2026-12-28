@@ -88,6 +88,11 @@ FINALLAPR_CONTROLS = {**FINALLAP_CONTROLS, "name": "Final Lap R", "shift_up": ["
 # (button 2, RetroPad A) as in the arcade, and the gear is one low/high toggle on button 3 (RetroPad Y).
 KONAMI_CONTROLS = {"name": "Konami", "gas": [], "brake": ["A"], "shift_up": ["Y"], "shift_down": ["Y"],
                    "view": ["Y"], "wheel_dpad": False, "pedal_stick": True}
+# Wheel feedback for a RetroArch game whose core sends it (wheel_motor.c in downloads/mame2003-plus-android).
+# Goes with "controls": {"rumble": "${rumble}"}, as the Wheel Bridge drives the motor.
+BRIDGE_RUMBLE = {"id": "rumble", "label": "Wheel feedback", "default": "normal",
+                 "values": [{"label": "Off", "value": "off"}, {"label": "Weak", "value": "weak"},
+                            {"label": "Normal", "value": "normal"}, {"label": "Strong", "value": "strong"}]}
 # Taito's Continental Circus and Top Speed: wheel, gas and brake are analog; the gear toggle is button 4 (RetroPad X).
 TAITO_CONTROLS = {"name": "Continental Circus", "gas": [], "brake": [], "shift_up": ["X"], "shift_down": ["X"],
                   "view": ["X"], "wheel_dpad": False, "pedal_stick": True}
@@ -826,7 +831,9 @@ GAMES = {
                       "splash": {"gas": "Gas / start", "start": "View / select", "view": "View / select", "live": "${coin}"}},
     },
     "Konami": {
-        "WEC Le Mans 24": {"title": "WEC Le Mans 24", "subtitle": "Konami · 1986", "order": 1986, "vars": {"set": "wecleman"}},
+        "WEC Le Mans 24": {"title": "WEC Le Mans 24", "subtitle": "Konami · 1986", "order": 1986, "vars": {"set": "wecleman"},
+                           # The core sends the shaking to the Wheel Bridge (0.5), which drives the motor.
+                           "launch": {"controls": {"rumble": "${rumble}"}}, "options": [BRIDGE_RUMBLE]},
         "Hot Chase": {"title": "Hot Chase", "subtitle": "Konami · 1988", "order": 1988, "vars": {"set": "hotchase"}},
         # GTI Club as a native port (gticlub-decomp). LIVE is the handbrake as well as the coin.
         "GTI Club": {

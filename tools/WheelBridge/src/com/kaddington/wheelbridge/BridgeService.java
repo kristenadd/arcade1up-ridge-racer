@@ -78,6 +78,7 @@ public class BridgeService extends Service {
     static final int PEDAL_MIN_TRAVEL = 60;   // assume at least this much travel before auto-range kicks in
 
     private Thread worker;
+    private MotorLink motorLink;
     private int port = 55400;
 
     @Override public IBinder onBind(Intent i) { return null; }
@@ -124,6 +125,8 @@ public class BridgeService extends Service {
         if (intent != null && ACTION_LAYOUT.equals(intent.getAction())) {
             setLayout(intent.getStringExtra("layout"));
             quitOnExit = intent.getBooleanExtra("quit_on_exit", false);
+            if (motorLink == null) motorLink = new MotorLink(this);
+            motorLink.set(gameLayout == null ? null : gameLayout.rumble);
             Log.i(TAG, "LIVE+START: " + (quitOnExit ? "quit RetroArch" : "RetroArch menu"));
         }
         SharedPreferences p = getSharedPreferences("bridge", MODE_PRIVATE);
@@ -144,6 +147,7 @@ public class BridgeService extends Service {
 
     @Override public void onDestroy() {
         running = false;
+        if (motorLink != null) motorLink.stop();
         if (worker != null) worker.interrupt();
         saveFloors();
         super.onDestroy();
@@ -228,6 +232,7 @@ public class BridgeService extends Service {
      *     "wheel_scale": 0.5,       steering at full lock, as a part of the stick's range
      *     "wheel_curve": 1.5,       above 1: gentler near the centre
      *     "wheel_min": 0.19,        stick value just off centre, to skip a core's own dead zone
+     *     "rumble": "normal",       wheel feedback, for cores that send it (MotorLink): off, weak, normal, strong
      *     "wheel_modes": true }     LIVE + VIEW steps through the steering responses in WheelMode
      * Buttons: B Y SELECT START UP DOWN LEFT RIGHT A X L R L2 R2 L3 R3.
      * START is fixed, and LIVE + START always sends RetroArch's menu (or quit) combo,
@@ -241,6 +246,7 @@ public class BridgeService extends Service {
         int live = 1 << RP_SELECT;
         boolean wheelDpad = true, pedalStick = true, wheelModes = false;
         double wheelScale = 1, wheelCurve = 1, wheelMin = 0;
+        String rumble = "off";
     }
 
     static final Layout DEFAULT_LAYOUT = new Layout();
@@ -273,6 +279,7 @@ public class BridgeService extends Service {
         l.wheelScale = range(j.optDouble("wheel_scale", l.wheelScale), 0, 1);
         l.wheelCurve = range(j.optDouble("wheel_curve", l.wheelCurve), 0.25, 4);
         l.wheelMin = range(j.optDouble("wheel_min", l.wheelMin), 0, 0.9);
+        l.rumble = j.optString("rumble", l.rumble);
         return l;
     }
 

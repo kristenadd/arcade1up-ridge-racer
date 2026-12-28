@@ -285,6 +285,8 @@ Start comes back to the front, it resets the bridge to the default.
   steering for one game. `wheel_scale` (0-1) is how much of the stick full lock
   gives; a `wheel_curve` above 1 is gentler near the centre; `wheel_min` is the
   stick value just off centre, to skip a core's own dead zone. Defaults: 1, 1, 0.
+- `rumble` (Wheel Bridge 0.5): wheel feedback, `off`, `weak`, `normal` or `strong`, for
+  games whose core sends it (so far WEC Le Mans 24).
 - `wheel_modes` (Wheel Bridge 0.4): `true` lets LIVE + VIEW step through the steering
   responses while the game runs, with the new one's name shown at the top of the screen: Linear, Gentle, Quadratic,
   Cubic, then Linear and Gentle with smoothing. The choice is remembered and shared by every

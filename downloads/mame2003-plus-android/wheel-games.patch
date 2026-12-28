@@ -1,3 +1,15 @@
+diff --git a/Makefile.common b/Makefile.common
+index f0174ba..f45f992 100644
+--- a/Makefile.common
++++ b/Makefile.common
+@@ -49,6 +49,7 @@ SOURCES_C += \
+ 	$(CORE_DIR)/hiscore.c \
+ 	$(CORE_DIR)/info.c \
+ 	$(CORE_DIR)/inptport.c \
++	$(CORE_DIR)/wheel_motor.c \
+ 	$(CORE_DIR)/input.c \
+ 	$(CORE_DIR)/mame-memory.c \
+ 	$(CORE_DIR)/mame.c \
 diff --git a/src/drivers/namcos2.c b/src/drivers/namcos2.c
 index dafcf9e..fd1208f 100644
 --- a/src/drivers/namcos2.c
@@ -365,10 +377,50 @@ index bafa93b..6d620e2 100644
  
  
 diff --git a/src/drivers/wecleman.c b/src/drivers/wecleman.c
-index b3f785d..829dfb1 100644
+index b3f785d..bdb0d5c 100644
 --- a/src/drivers/wecleman.c
 +++ b/src/drivers/wecleman.c
-@@ -832,7 +832,7 @@ INPUT_PORTS_START( wecleman )
+@@ -274,6 +274,7 @@ TODO:
+ #include "vidhrdw/generic.h"
+ #include "vidhrdw/konamiic.h"
+ #include "cpu/m6809/m6809.h"
++#include "wheel_motor.h"
+ 
+ /* Variables only used here: */
+ static data16_t *sharedram, *blitter_regs;
+@@ -534,6 +535,22 @@ static WRITE16_HANDLER( blitter_w )
+ 
+ static WRITE16_HANDLER( wecleman_soundlatch_w );
+ 
++/* The cabinet's vibration motor, bit 4. The game writes it once a frame in a race, never in the
++   attract mode, and chops it in one of two patterns (3a02): 16 frames for a knock (a car, the
++   verge; $4049a counts down) and 160 for a crash ($40448 counts up, while the car comes to rest).
++   The counters say which it is; the chopping itself is too fast for the Arcade1Up wheel. */
++static WRITE16_HANDLER( wecleman_vibration_w )
++{
++	int crash, force = 0;
++
++	if (!ACCESSING_LSB) return;
++	crash = program_read_word_16be(0x40448);
++	if (crash > 160) crash = 160;
++	if (crash) force = crash <= 8 ? 255 : 180 - 180 * crash / 160;	/* the blow, then less and less */
++	if (program_read_word_16be(0x4049a) && force < 153) force = 153;
++	wheel_motor_force(force);
++}
++
+ static ADDRESS_MAP_START( wecleman_map, ADDRESS_SPACE_PROGRAM, 16 )
+ 	AM_RANGE(0x000000, 0x03ffff) AM_READWRITE(MRA16_ROM, MWA16_ROM)	/* ROM*/ /* ROM (03c000-03ffff used as RAM sometimes!)*/
+ 	AM_RANGE(0x040494, 0x040495) AM_WRITE(wecleman_videostatus_w) AM_BASE(&wecleman_videostatus)	/* cloud blending control (HACK)*/
+@@ -556,7 +573,7 @@ static ADDRESS_MAP_START( wecleman_map, ADDRESS_SPACE_PROGRAM, 16 )
+ 	AM_RANGE(0x140014, 0x140015) AM_READ(input_port_2_word_r)	/* DSW*/
+ 	AM_RANGE(0x140016, 0x140017) AM_READ(input_port_3_word_r)	/* DSW*/
+ 	AM_RANGE(0x140020, 0x140021) AM_READWRITE(selected_ip_r, MWA16_RAM)	/* Accelerator or Wheel or ..*/ /* Paired with writes to $140003*/
+-	AM_RANGE(0x140030, 0x140031) AM_WRITE(MWA16_NOP)	/* toggles between 0 & 1 on hitting bumps and crashes (vibration?)*/
++	AM_RANGE(0x140030, 0x140031) AM_WRITE(wecleman_vibration_w)	/* Vibration motor*/
+ ADDRESS_MAP_END
+ 
+ 
+@@ -832,7 +849,7 @@ INPUT_PORTS_START( wecleman )
  	PORT_BIT( 0xf0, IP_ACTIVE_LOW, IPT_UNKNOWN )
  
  	PORT_START	/* IN2 - DSW A (Coinage) - $140015.b */
@@ -377,7 +429,7 @@ index b3f785d..829dfb1 100644
  	PORT_DIPSETTING(    0x02, DEF_STR( 4C_1C ) )
  	PORT_DIPSETTING(    0x05, DEF_STR( 3C_1C ) )
  	PORT_DIPSETTING(    0x08, DEF_STR( 2C_1C ) )
-@@ -867,7 +867,7 @@ INPUT_PORTS_START( wecleman )
+@@ -867,7 +884,7 @@ INPUT_PORTS_START( wecleman )
  	PORT_DIPSETTING(    0x90, DEF_STR( 1C_7C ) )
  
  	PORT_START	/* IN3 - DSW B (options) - $140017.b */
@@ -386,7 +438,7 @@ index b3f785d..829dfb1 100644
  	PORT_DIPSETTING(    0x01, "km/h" )
  	PORT_DIPSETTING(    0x00, "mph" )
  	PORT_DIPNAME( 0x02, 0x02, "Unknown B-1" )	/* single*/
-@@ -892,10 +892,10 @@ INPUT_PORTS_START( wecleman )
+@@ -892,10 +909,10 @@ INPUT_PORTS_START( wecleman )
  	PORT_DIPSETTING(    0x00, DEF_STR( On ) )
  
  	PORT_START	/* IN4 - Accelerator - $140021.b (0) */
@@ -399,7 +451,7 @@ index b3f785d..829dfb1 100644
  INPUT_PORTS_END
  
  
-@@ -922,7 +922,7 @@ INPUT_PORTS_START( hotchase )
+@@ -922,7 +939,7 @@ INPUT_PORTS_START( hotchase )
  	PORT_BIT( 0xf0, IP_ACTIVE_LOW, IPT_UNKNOWN )
  
  	PORT_START	/* IN2 - DSW 2 (options) - $140015.b */
@@ -408,7 +460,7 @@ index b3f785d..829dfb1 100644
  	PORT_DIPSETTING(    0x01, "KM" )
  	PORT_DIPSETTING(    0x00, "M.P.H." )
  	PORT_DIPNAME( 0x02, 0x02, "Unknown 2-1" )	/* single (wheel related)*/
-@@ -948,7 +948,7 @@ INPUT_PORTS_START( hotchase )
+@@ -948,7 +965,7 @@ INPUT_PORTS_START( hotchase )
  	PORT_DIPSETTING(    0x00, DEF_STR( On ) )
  
  	PORT_START	/* IN3 - DSW 1 (Coinage) - $140017.b */
@@ -417,7 +469,7 @@ index b3f785d..829dfb1 100644
  	PORT_DIPSETTING(    0x02, DEF_STR( 5C_1C ) )
  	PORT_DIPSETTING(    0x04, DEF_STR( 4C_1C ) )
  	PORT_DIPSETTING(    0x07, DEF_STR( 3C_1C ) )
-@@ -983,10 +983,10 @@ INPUT_PORTS_START( hotchase )
+@@ -983,10 +1000,10 @@ INPUT_PORTS_START( hotchase )
  	PORT_DIPSETTING(    0x00, "1 Coin/99 Credits" )
  
  	PORT_START	/* IN4 - Accelerator - $140021.b (0) */
@@ -430,7 +482,7 @@ index b3f785d..829dfb1 100644
  INPUT_PORTS_END
  
  
-@@ -1197,8 +1197,8 @@ MACHINE_DRIVER_END
+@@ -1197,8 +1214,8 @@ MACHINE_DRIVER_END
  ROM_START( wecleman )
  
  	ROM_REGION( 0x40000, REGION_CPU1, 0 )	/* Main CPU Code */
@@ -551,3 +603,58 @@ index 8ea6d52..2ea5378 100644
  					{
  						/* skip if coin input and it's locked out */
  						if ((in->type & ~IPF_MASK) >= IPT_COIN1 &&
+diff --git a/src/wheel_motor.c b/src/wheel_motor.c
+new file mode 100644
+index 0000000..9d0e7d7
+--- /dev/null
++++ b/src/wheel_motor.c
+@@ -0,0 +1,36 @@
++/* Sends the wheel's shaking to the cabinet's Wheel Bridge app (RidgeRacer/tools/WheelBridge,
++   MotorLink.java) as 4 bytes over UDP on this machine: 'W', 'M', 1 (the version), force.
++   An emulator core can't ask for the motor itself: that takes a bound Android service. */
++#include <sys/types.h>
++#include <sys/socket.h>
++#include <netinet/in.h>
++#include <arpa/inet.h>
++#include <fcntl.h>
++#include <string.h>
++#include "wheel_motor.h"
++
++#define WHEEL_MOTOR_PORT 55410
++
++void wheel_motor_force(int force)
++{
++	static int sock = -1, failed, last;
++	struct sockaddr_in to;
++	unsigned char msg[4];
++
++	if (failed || (force == 0 && last == 0)) return;	/* nothing to say */
++	if (sock < 0)
++	{
++		sock = socket(AF_INET, SOCK_DGRAM, 0);
++		if (sock < 0) { failed = 1; return; }
++		fcntl(sock, F_SETFL, O_NONBLOCK);
++		fcntl(sock, F_SETFD, FD_CLOEXEC);
++	}
++	last = force;
++	msg[0] = 'W'; msg[1] = 'M'; msg[2] = 1;
++	msg[3] = force < 0 ? 0 : force > 255 ? 255 : force;
++	memset(&to, 0, sizeof(to));
++	to.sin_family = AF_INET;
++	to.sin_port = htons(WHEEL_MOTOR_PORT);
++	to.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
++	sendto(sock, msg, sizeof(msg), 0, (struct sockaddr *)&to, sizeof(to));	/* off the cabinet nobody listens */
++}
+diff --git a/src/wheel_motor.h b/src/wheel_motor.h
+new file mode 100644
+index 0000000..7950bb5
+--- /dev/null
++++ b/src/wheel_motor.h
+@@ -0,0 +1,7 @@
++#ifndef WHEEL_MOTOR_H
++#define WHEEL_MOTOR_H
++/* Arcade1Up Ridge Racer cabinet: how hard the wheel should shake now, 0 (not at all) to 255.
++   Call it once a frame while a race is on. The Wheel Bridge app drives the motor; it sets the
++   strength the player chose, lets a jolt fade, and stops by itself when no more calls come. */
++void wheel_motor_force(int force);
++#endif

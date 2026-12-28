@@ -122,7 +122,7 @@ The last column comes from replaying recorded races. In careful driving the moto
 
 ## Which ports have a force to send
 
-Checked against each port's source on 2026-12-28. **Done** means that the port drives the motor and has the Off, Weak, Normal and Strong setting. Only San Francisco Rush and The Rock have had their strength set by hand on the wheel. Rad Mobile, Rad Rally and the RetroArch games have no wheel feedback yet.
+Checked against each port's source on 2026-12-28. **Done** means that the port drives the motor and has the Off, Weak, Normal and Strong setting. Only San Francisco Rush and The Rock have had their strength set by hand on the wheel. Rad Mobile, Rad Rally and the RetroArch games other than WEC Le Mans 24 have no wheel feedback yet.
 
 | Port | What's there | Work |
 |---|---|---|
@@ -145,7 +145,16 @@ Checked against each port's source on 2026-12-28. **Done** means that the port d
 | **Emergency Call Ambulance** | Sudden changes in the byte the game sends its drive board, and the ambulance's speed for crashes (`src/app/wheel_shake.h`) | **Done** 2026-12-27; strength not yet judged by hand |
 | **Rad Mobile, Rad Rally** | Only lamps and coin counters found on the output ports | Make effects from game state |
 | **Turbo OutRun** | `tor_wheel_motor()`: the game's own on/off signal, bit 5 of the output port at 0x20, in the World and Japan versions only. The cockpit versions send nothing and the deluxe one moves the cabinet | **Done** 2026-12-27: levels 1, 2 and 4; strength not yet judged by hand |
-| **RetroArch games** | RetroArch sends rumble to Android, which doesn't reach the motor | Needs a changed core or RetroArch |
+| **WEC Le Mans 24** (MAME 2003-Plus) | The game's vibration motor, bit 4 of `$140031`, with its counters for a knock (`$4049a`) and a crash (`$40448`), sent to the Wheel Bridge (`wecleman_vibration_w` in `downloads/mame2003-plus-android/wheel-games.patch`) | **Done** 2026-12-28; strength not yet judged by hand |
+| **Other RetroArch games** | RetroArch sends rumble to Android, which doesn't reach the motor | Change the core to call `wheel_motor_force`: see below |
+
+### RetroArch games
+
+A core can't bind the motor's service, so it sends how hard to shake to the Wheel Bridge (0.5 or later), which drives the motor:
+
+- **Core:** call `wheel_motor_force(0 to 255)` once a frame during a race (`src/wheel_motor.c`, in `wheel-games.patch`). It sends 4 bytes over UDP to `127.0.0.1:55410`: `W`, `M`, 1, force.
+- **Wheel Bridge:** `MotorLink.java` receives them. `WheelShake.java` applies the strength and the fade: weak 0.6 and 0.9, normal 0.8 and 0.92, strong 1 and 0.94. If the game stops sending, the motor goes off.
+- **Grid Start:** give the game `"launch": {"controls": {"rumble": "${rumble}"}}` and the `BRIDGE_RUMBLE` option in `make_content.py`. The bridge holds the motor only while a game with this setting runs.
 
 For effects made from game state, three go a long way: a short knock at 3 or 4 for a collision, 1 or 2 while off the road or on a kerb, and 1 while skidding.
 
