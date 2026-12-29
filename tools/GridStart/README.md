@@ -320,8 +320,6 @@ Start comes back to the front, it resets the bridge to the default.
 | Taito `Top Speed.json` | the same, but VIEW `Y` | Y is the nitro |
 | Outrun `smgp.json` | gas `R2`, brake `L2`, lever down (shift up) `R`, lever up (shift down) `L`, no wheel D-pad or pedal stick | `fbneo_sega16`'s Super Monaco GP (`smgpd`, which needs its own `config/FinalBurn Neo/smgpd.opt` for full speed); the pedals are on/off |
 | Naomi `crzytaxi.json` | shift up `UP`, shift down `DOWN`, no wheel D-pad | Flycast reads Drive/Reverse from D-pad Up/Down |
-| Naomi, 18 Wheeler | gas `R2`, brake `L2`, lever up `A` (low/high), lever down `Y` (reverse), VIEW `DOWN`, LIVE `B` (horn), no wheel D-pad or pedal stick | the Naomi's buttons 2, 3 and 1; free play is on, so LIVE needn't be the coin |
-| Naomi, both Initial D games | gas `R2`, brake `L2`, lever up `A` (gear down), lever down `B` (gear up), VIEW `DOWN`, no wheel D-pad or pedal stick | the Naomi's buttons 2 and 1, and D-pad Down for the view |
 
 The bridge's status screen and log (`adb logcat -s WheelBridge`) show the layout
 in effect.
@@ -500,7 +498,7 @@ open `Download/retroarch-cores`, and install each core in turn:
 | `mame2003_plus_wheel` | Final Lap 1, 2 and 3, Chase H.Q., Continental Circus, Top Speed, WEC Le Mans 24, Hot Chase (built by the same script) |
 | `fbneo_sega16` | Super Monaco GP, with wheel feedback (built by `downloads/fbneo-sega16-android/build.sh`; same options and saves as `fbneo`) |
 | `fbneo_namcofl` | Final Lap R (built by `downloads/fbneo-namcofl-android/build.sh`; needs `namcoc75.zip` beside `finalapr.zip`) |
-| `flycast` | Naomi (18 Wheeler, Initial D Arcade Stage 1 and 2) |
+| `flycast` | none shown: the Naomi system's default, which only the hidden F355 Challenge uses |
 | `flycast_wheel` | 18 Wheeler on the Dreamcast, with wheel feedback (built by `downloads/flycast-wheel-android/build.sh`) |
 | `flycast_lite` | Naomi (Crazy Taxi) and the other Dreamcast games (built by `downloads/flycast-lite-android/build.sh`) |
 | `pcsx_rearmed` | PlayStation games without wheel feedback, neGcon Test |
@@ -534,7 +532,7 @@ cab push $L/PS1/. $S/psx/
 | Folder | Holds | Named |
 |---|---|---|
 | `arcade/` | MAME/FBNeo sets | by set: `outrun.zip`, `crusnusa.zip`, … |
-| `naomi/` | Naomi sets, with GD-ROM discs in a folder named for the parent set | `crzytaxi.zip`, `18wheelr.zip`, `initdexp.zip` + `initdexp/gds-0025a.chd`, `initdv2e.zip` + `initdv2j/gds-0027.chd`, `naomi2.zip` |
+| `naomi/` | Naomi sets, with GD-ROM discs in a folder named for the parent set | `crzytaxi.zip` |
 | `dreamcast/` | discs | like the game's image: `Crazy Taxi (USA).chd` |
 | `psx/` | discs | like the game's image: `Ridge Racer (USA).chd` |
 

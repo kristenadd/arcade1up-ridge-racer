@@ -97,11 +97,6 @@ BRIDGE_RUMBLE = {"id": "rumble", "label": "Wheel feedback", "default": "normal",
 TAITO_CONTROLS = {"name": "Continental Circus", "gas": [], "brake": [], "shift_up": ["X"], "shift_down": ["X"],
                   "view": ["X"], "wheel_dpad": False, "pedal_stick": True}
 
-# Naomi buttons 1 and 2 (RetroPad B and A) are gear up and gear down, D-pad Down the view button. The gate
-# is inverted: the "shift_up" key is the lever pushed up, which shifts DOWN.
-INITD_CONTROLS = {"name": "Initial D", "gas": ["R2"], "brake": ["L2"], "shift_up": ["A"], "shift_down": ["B"],
-                  "view": ["DOWN"], "wheel_dpad": False, "pedal_stick": False}
-
 KEISHO_DIFF = ["easy", "normal", "hard", "hardest"]
 DIFF_LABEL = {"veryeasy": "Very Easy", "easy": "Easy", "normal": "Normal", "hard": "Hard", "hardest": "Hardest",
               "veryhard": "Very Hard"}
@@ -964,23 +959,6 @@ GAMES = {
                      "vars": {"core": "flycast_lite"},
                      "launch": {"controls": {"name": "Crazy Taxi", "gas": ["R2"], "brake": ["L2"], "shift_up": ["UP"], "shift_down": ["DOWN"],
                                              "view": [], "wheel_dpad": False}}},
-        # The rest are hidden (2026-12-26): the owner wants only Crazy Taxi here. Their ROMs stay on the SD card.
-        # The stock core: Flycast Lite leaves out the map and other flat pictures, as in the Dreamcast version.
-        # Naomi buttons 1-3 (RetroPad B, A, Y) are the horn, low/high gear and reverse; D-pad Down is the view.
-        # The core forces free play, so LIVE needn't be the coin.
-        "18 Wheeler - American Pro Trucker (USA)": {
-            "title": "18 Wheeler - American Pro Trucker", "subtitle": "Sega · 2000", "hidden": True,
-            "vars": {"set": "18wheelr"},
-            "launch": {"controls": {"name": "18 Wheeler", "gas": ["R2"], "brake": ["L2"], "shift_up": ["A"], "shift_down": ["Y"],
-                                    "view": ["DOWN"], "live": ["B"], "wheel_dpad": False, "pedal_stick": False}}},
-        # Naomi 2, which Flycast Lite doesn't have. The discs are <romdir>/initdexp/gds-0025a.chd and
-        # initdv2j/gds-0027.chd (initdv2e, the export version 2, is a clone of initdv2j).
-        "Initial D Arcade Stage": {
-            "title": "Initial D Arcade Stage", "subtitle": "Sega · 2002", "hidden": True,
-            "vars": {"set": "initdexp"}, "launch": {"controls": INITD_CONTROLS}},
-        "Initial D Arcade Stage v2": {
-            "title": "Initial D Arcade Stage Ver. 2", "subtitle": "Sega · 2002", "hidden": True,
-            "vars": {"set": "initdv2e"}, "launch": {"controls": INITD_CONTROLS}},
         # Hidden: it needs several linked Naomi boards. Flycast Lite stops at "Looking for master" (f355 and
         # f355twin), and the stock core's Android build doesn't start either set.
         "f355": {"title": "F355 Challenge", "subtitle": "Sega · 1999", "hidden": True},

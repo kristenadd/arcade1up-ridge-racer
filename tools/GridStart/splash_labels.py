@@ -56,7 +56,6 @@ SYSTEMS = {
 POLEPOS = {**RETROARCH, "view": "Change gear", "lever_up": "Change gear", "lever_down": ""}
 FINALLAP = {**RETROARCH, "start": "Start, then gas", "live": "", "view": "Change gear", "shifter": "Change gear",
             "lever_up": "", "lever_down": ""}
-INITD = {"view": "Change view"}
 DRIVIN = {"start": "Ignition key (hold)", "view": "Abort"}
 WIPEOUT = {"lever_up": "L button", "lever_down": "R button"}
 
@@ -90,10 +89,6 @@ GAMES = {
     ("Atari", "San Francisco Rush The Rock"): {"start": "Start / reset car", "view": "Change view / more cars / mirror track", "live": "Coin / music",
                                                "lever_up": "Shift down / reverse", "lever_down": "Shift up"},
     ("Naomi", "crzytaxi"): {**COIN, **TAXI},
-    ("Naomi", "18 Wheeler - American Pro Trucker (USA)"):
-        {"view": "Change view", "live": "Horn", "lever_up": "Low / high", "lever_down": "Reverse"},
-    ("Naomi", "Initial D Arcade Stage"): INITD,
-    ("Naomi", "Initial D Arcade Stage v2"): INITD,
     ("Dreamcast", "Crazy Taxi (USA)"): TAXI,
     ("Dreamcast", "Star Wars - Episode I - Racer (USA)"): {"gas": "Thrust", "view": "R trigger", "live": "Y button"},
     ("Dreamcast", "f355"): {"view": "Back / pick assist", "live": "Menu down", "lever_up": "Shift down",
